@@ -24,12 +24,81 @@ def replace_exact(old, new):
 replace_between(
     "//CJK characters have a width of 2, etc\nstatic int utf8_width_notags",
     "void main_menu::display_sub_menu(",
-    """std::vector<int> main_menu::print_menu_items( const catacurses::window &w_in,
+    """// Unicode 17 letters in Han, Hiragana, Katakana, Hangul and Bopomofo,
+// plus ideographic zero and the two kana prolonged sound marks.
+static bool is_cjk_menu_letter( uint32_t cp )
+{
+    static constexpr std::pair<uint32_t, uint32_t> ranges[] = {
+        { 0x1100, 0x11FF }, { 0x3005, 0x3005 }, { 0x3007, 0x3007 }, { 0x303B, 0x303B },
+        { 0x3041, 0x3096 }, { 0x309D, 0x309F }, { 0x30A1, 0x30FA }, { 0x30FC, 0x30FF },
+        { 0x3105, 0x312F }, { 0x3131, 0x318E }, { 0x31A0, 0x31BF }, { 0x31F0, 0x31FF },
+        { 0x3400, 0x4DBF }, { 0x4E00, 0x9FFF }, { 0xA960, 0xA97C }, { 0xAC00, 0xD7A3 },
+        { 0xD7B0, 0xD7C6 }, { 0xD7CB, 0xD7FB }, { 0xF900, 0xFA6D }, { 0xFA70, 0xFAD9 },
+        { 0xFF66, 0xFF9D }, { 0xFFA0, 0xFFBE }, { 0xFFC2, 0xFFC7 }, { 0xFFCA, 0xFFCF },
+        { 0xFFD2, 0xFFD7 }, { 0xFFDA, 0xFFDC }, { 0x16FE3, 0x16FE3 }, { 0x16FF2, 0x16FF3 },
+        { 0x1AFF0, 0x1AFF3 }, { 0x1AFF5, 0x1AFFB }, { 0x1AFFD, 0x1AFFE }, { 0x1B000, 0x1B122 },
+        { 0x1B132, 0x1B132 }, { 0x1B150, 0x1B152 }, { 0x1B155, 0x1B155 }, { 0x1B164, 0x1B167 },
+        { 0x20000, 0x2A6DF }, { 0x2A700, 0x2B81D }, { 0x2B820, 0x2CEAD }, { 0x2CEB0, 0x2EBE0 },
+        { 0x2EBF0, 0x2EE5D }, { 0x2F800, 0x2FA1D }, { 0x30000, 0x3134A }, { 0x31350, 0x33479 },
+    };
+    for( const auto &range : ranges ) {
+        if( cp <= range.second ) {
+            return cp >= range.first;
+        }
+    }
+    return false;
+}
+
+static std::string spaced_shortcut_label( const std::string &text )
+{
+    if( text.empty() || text[0] != '<' ) {
+        return text;
+    }
+    const size_t marker_end = text.find( '>' );
+    if( marker_end == std::string::npos ) {
+        return text;
+    }
+    const size_t shortcut_begin = 1;
+    const size_t shortcut_end = std::min( text.find( '|' ), marker_end );
+    if( shortcut_end <= shortcut_begin ) {
+        return text;
+    }
+    const std::string shortcut = text.substr( shortcut_begin, shortcut_end - shortcut_begin );
+    if( shortcut.size() != 1 ) {
+        return text;
+    }
+    const char key = shortcut[0];
+    if( !( ( key >= 'A' && key <= 'Z' ) || ( key >= 'a' && key <= 'z' ) ) ) {
+        return text;
+    }
+
+    const size_t label_start = marker_end + 1;
+    const size_t first_plain = text.find_first_not_of( ' ', label_start );
+    if( first_plain == std::string::npos ) {
+        return text;
+    }
+    const char *ptr = text.c_str() + first_plain;
+    int length = static_cast<int>( text.size() - first_plain );
+    if( !is_cjk_menu_letter( UTF8_getch( &ptr, &length ) ) ) {
+        return text;
+    }
+    return text.substr( 0, label_start ) + " " + text.substr( first_plain );
+}
+
+static std::string spaced_shortcut_text( const nc_color shortcut_color, const std::string &text )
+{
+    return shortcut_text( shortcut_color, spaced_shortcut_label( text ) );
+}
+
+std::vector<int> main_menu::print_menu_items( const catacurses::window &w_in,
         const std::vector<std::string> &vItems,
         size_t iSel, point offset, int spacing, bool main )
 {
     const point win_origin( getbegx( w_in ), getbegy( w_in ) );
     const int available_width = std::max( 1, getmaxx( w_in ) - offset.x * 2 );
+    // A gap wider than this between neighbouring buttons reads as a hole rather
+    // than as separation; whatever is left over goes to the group's outer edges.
+    const int max_gap = 4;
     struct menu_row {
         size_t begin;
         size_t end;
@@ -41,7 +110,7 @@ replace_between(
     std::vector<int> starts;
     for( size_t i = 0; i < vItems.size(); ++i ) {
         const std::string item = shortcut_text( iSel == i ? hilite( c_yellow ) : c_yellow,
-                                                vItems[i] );
+                                                spaced_shortcut_label( vItems[i] ) );
         nc_color color = iSel == i ? hilite( c_white ) : c_white;
 #ifdef MP_ENABLED
         if( main && iSel != i && i == static_cast<size_t>( getopt( main_menu_opts::COOP ) ) ) {
@@ -64,8 +133,14 @@ replace_between(
     for( const menu_row &row : rows ) {
         const int count = static_cast<int>( row.end - row.begin );
         const int extra = available_width - row.width;
-        const int spread = rows.size() == 1 ? extra / ( count + 1 ) : 0;
-        int x = offset.x + ( extra - spread * ( count - 1 ) ) / 2;
+        // One row of buttons spreads up to the gap ceiling and is then centred;
+        // wrapped rows keep the base spacing and centre each row on its own.
+        int gap = spacing;
+        if( rows.size() == 1 && count > 1 ) {
+            gap += std::clamp( extra / ( count - 1 ), 0, std::max( 0, max_gap - spacing ) );
+        }
+        const int group_width = row.width + ( gap - spacing ) * ( count - 1 );
+        int x = offset.x + std::max( 0, ( available_width - group_width ) / 2 );
         for( size_t i = row.begin; i < row.end; ++i ) {
             starts.push_back( x );
             trim_and_print( w_in, point( x, y ), widths[i], c_white, labels[i] );
@@ -75,7 +150,7 @@ replace_between(
                     inclusive_rectangle<point>( first, first + point( widths[i] - 1, 0 ) ),
                     static_cast<int>( i ) );
             }
-            x += widths[i] + spacing + spread;
+            x += widths[i] + gap;
         }
         ++y;
     }
@@ -89,6 +164,23 @@ replace_between(
 replace_exact("    const int window_width = xlen + 4;", """    xlen = std::min( xlen, TERMX - 4 );
     const int window_width = xlen + 4;""")
 replace_exact("        opt.append( padding, ' ' );", "        opt.append( std::max( 0, padding ), ' ' );")
+
+# The desktop submenus that carry shortcuts use the same key/label spacing as the
+# main menu, so the highlighted key never touches the first stroke of the label.
+for _items in ("vSettingsSubItems", "vOtherSubItems", "vCoopSubItems"):
+    replace_exact(
+        f"""                sub_opts.push_back( shortcut_text( clr, {_items}[i] ) );
+                int len = utf8_width( shortcut_text( clr, {_items}[i] ), true );
+""",
+        f"""                sub_opts.push_back( spaced_shortcut_text( clr, {_items}[i] ) );
+                int len = utf8_width( sub_opts.back(), true );
+""",
+    )
+replace_exact(
+    "                sub_opts.push_back( aligned_submenu_shortcut_text( clr, vNewGameSubItems[i] ) );",
+    """                sub_opts.push_back( aligned_submenu_shortcut_text( clr,
+                                    spaced_shortcut_label( vNewGameSubItems[i] ) ) );""",
+)
 
 replace_between(
     "    // The New UI flavor draws the interactive menu and separator through ImGui.",

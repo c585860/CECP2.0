@@ -17,8 +17,19 @@ const NativeMinimap = preload("res://scripts/ccb_native/ccb_native_minimap.gd")
 const CombatAudio = preload("res://scripts/ccb_native/ccb_combat_audio.gd")
 const Tiles = preload("res://scripts/undead_tiles.gd")
 
+# Terminal font tiers. The text size is the font's logical size; the row height
+# only decides where the next row starts. Both tiers keep a half-width advance
+# that divides the cell width exactly, so a 125% Windows scale needs no manual
+# multiplication into the logical metrics.
+# Default (640x480 usable, 80x24) and compact (560x384 usable) below it.
 const CELL_W_DEFAULT := 8
-const CELL_H_DEFAULT := 16
+const CELL_H_DEFAULT := 20
+const TEXT_SIZE_DEFAULT := 16
+const CELL_W_COMPACT := 7
+const CELL_H_COMPACT := 16
+const TEXT_SIZE_COMPACT := 14
+const TIER_DEFAULT_MIN := Vector2i(640, 480)
+const TERM_FONT_PATH := "res://art/fonts/SarasaFixedSC-Regular.ttf"
 const TOP_BAR_H := 26
 
 # CCB special key constants (must match ccb_bridge_api.h / CCB input.h)
@@ -59,8 +70,9 @@ var scene3d_polls := 0
 var tile_pages_trimmed := 0
 var _cell_w := CELL_W_DEFAULT
 var _cell_h := CELL_H_DEFAULT
+var _text_size := TEXT_SIZE_DEFAULT
 var _grid_cols := 160
-var _grid_rows := 43
+var _grid_rows := 34
 var _pending_resize := false
 var _resize_debounce := 0.0
 var _last_terrain_rect := Rect2i()
@@ -72,6 +84,7 @@ var _last_hover_cell := Vector2i(-1, -1)
 var _last_hover_ms := 0
 var _terrain_unoccluded := false
 var _ui_font: Font
+var _term_font: Font
 var _want_text_input := false
 var _manual_ime := false
 var _ime_active := false
@@ -111,8 +124,34 @@ var _minimap_btn: Button
 var _launcher_btn: Button
 
 
+func _load_terminal_font() -> void:
+	_term_font = null
+	if not ResourceLoader.exists(TERM_FONT_PATH):
+		push_warning("CCB 终端字体缺失：%s，整层改用传入字体。" % TERM_FONT_PATH)
+		return
+	var ff := FontFile.new()
+	var err := ff.load_dynamic_font(TERM_FONT_PATH)
+	if err != OK:
+		push_warning("CCB 终端字体加载失败：%s（错误码 %d），整层改用传入字体。" % [TERM_FONT_PATH, err])
+		return
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	ff.hinting = TextServer.HINTING_NORMAL
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	# Keep the passed-in font for glyphs the terminal font does not cover.
+	if _ui_font != null and _ui_font != ff:
+		ff.fallbacks = [_ui_font]
+	_term_font = ff
+
+
+func _terminal_font() -> Font:
+	return _term_font if _term_font != null else _ui_font
+
+
 func build(font: Font) -> void:
 	_ui_font = font
+	# The terminal keeps its own font instance; the toolbar and the map text entry
+	# points keep using the passed-in font.
+	_load_terminal_font()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	focus_mode = Control.FOCUS_ALL
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -152,7 +191,7 @@ func build(font: Font) -> void:
 	_term_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_term_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_root.add_child(_term_overlay)
-	_term_overlay.configure_font(_ui_font, _cell_w, _cell_h)
+	_term_overlay.configure_font(_terminal_font(), _cell_w, _cell_h, _text_size)
 
 	# Native CCB Main Menu Community Credits Footer (auto-shown ONLY on the opening Main Menu, zero overlap!)
 	_menu_credits_panel = PanelContainer.new()
@@ -658,19 +697,28 @@ func shutdown_engine() -> void:
 
 
 func _compute_grid_size() -> void:
-	var vw := maxi(640, int(size.x))
-	var vh := maxi(384, int(size.y) - TOP_BAR_H)
-	# Keep crisp legible cell metrics across every resolution / aspect ratio (720p, 1080p, 2K, 4K, 16:10, 21:9)
-	var target_ch := clampi(int(round(float(vh) / 57.0)), 14, 18)
-	if (target_ch & 1) != 0:
-		target_ch -= 1
-	@warning_ignore("integer_division")
-	var target_cw := maxi(7, target_ch / 2)
-	if target_cw != _cell_w or target_ch != _cell_h:
+	# Usable terminal area: the host height minus the toolbar, subtracted exactly once.
+	var vw := int(size.x)
+	var vh := int(size.y) - TOP_BAR_H
+	if vw <= 0 or vh <= 0:
+		# A transient empty layout keeps the current metrics until a real one arrives.
+		return
+	# Pick the tier from the real usable area first, then divide into whole cells.
+	var target_size := TEXT_SIZE_DEFAULT
+	var target_cw := CELL_W_DEFAULT
+	var target_ch := CELL_H_DEFAULT
+	if vw < TIER_DEFAULT_MIN.x or vh < TIER_DEFAULT_MIN.y:
+		target_size = TEXT_SIZE_COMPACT
+		target_cw = CELL_W_COMPACT
+		target_ch = CELL_H_COMPACT
+	if target_cw != _cell_w or target_ch != _cell_h or target_size != _text_size:
 		_cell_w = target_cw
 		_cell_h = target_ch
+		_text_size = target_size
 		if _term_overlay != null:
-			_term_overlay.configure_font(_ui_font, _cell_w, _cell_h)
+			_term_overlay.configure_font(_terminal_font(), _cell_w, _cell_h, _text_size)
+	# The native side needs at least 80x24; below the compact tier's minimum the
+	# host keeps its existing window scaling strategy.
 	@warning_ignore("integer_division")
 	_grid_cols = maxi(80, vw / _cell_w)
 	@warning_ignore("integer_division")

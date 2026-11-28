@@ -11,15 +11,17 @@ const FLAG_CONT := 0x08
 
 var cols := 0
 var rows := 0
+# Grid metrics (cell_w x cell_h) drive backgrounds, boxes, hit tests and the IME
+# position; text_size is only the font size used for glyphs and measurements.
 var cell_w := 8
-var cell_h := 16
+var cell_h := 20
 var cells := PackedByteArray()
 var cursor := Vector2i(-1, -1)
 var has_terrain := false
 var cutout_enabled := true
 var ui_font: Font
-var font_size := 14
-var font_baseline := 13.0
+var text_size := 16
+var font_baseline := 16.0
 var ime_preedit := ""
 var _col_cache: Dictionary = {}
 var _glyph_cache: Dictionary = {}
@@ -63,11 +65,13 @@ func set_cutout_enabled(enabled: bool) -> void:
 		queue_redraw()
 
 
-func configure_font(f: Font, cw: int, ch: int) -> void:
+func configure_font(f: Font, cw: int, ch: int, size_px: int) -> void:
 	ui_font = f
+	# Cell metrics place the grid; size_px is the font's own logical size. Keeping
+	# them apart lets the row height grow without inflating the glyphs.
 	cell_w = maxi(6, cw)
 	cell_h = maxi(12, ch)
-	font_size = cell_h
+	text_size = maxi(6, size_px)
 	_cjk_batch_font = ui_font
 	_ascii_batch_ok = false
 	_cjk_batch_ok = false
@@ -75,9 +79,9 @@ func configure_font(f: Font, cw: int, ch: int) -> void:
 	_cjk_max_run = 12
 	if ui_font != null:
 		# Verify strict monospace ASCII advance (A == i == space) and compute drift-bounded batch run length (<=1.5px max drift)
-		var a_adv := ui_font.get_string_size("AAAAAAAA", HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x / 8.0
-		var i_adv := ui_font.get_string_size("iiiiiiii", HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x / 8.0
-		var sp_adv := ui_font.get_string_size("        ", HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x / 8.0
+		var a_adv := ui_font.get_string_size("AAAAAAAA", HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size).x / 8.0
+		var i_adv := ui_font.get_string_size("iiiiiiii", HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size).x / 8.0
+		var sp_adv := ui_font.get_string_size("        ", HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size).x / 8.0
 		var is_mono := absf(a_adv - i_adv) <= 0.12 and absf(a_adv - sp_adv) <= 0.12
 		var a_err := absf(a_adv - float(cell_w))
 		if is_mono and a_err <= 0.40:
@@ -85,20 +89,20 @@ func configure_font(f: Font, cw: int, ch: int) -> void:
 			_ascii_max_run = clampi(int(floor(1.6 / maxf(0.02, a_err))), 4, 48)
 
 		# Build integer glyph-padded FontVariation for CJK double-width cells (e.g. 15px + 1px = 16px == 2 * cell_w!)
-		var c0 := ui_font.get_string_size("中中中中", HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x / 4.0
+		var c0 := ui_font.get_string_size("中中中中", HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size).x / 4.0
 		var c_pad := int(round(float(cell_w * 2) - c0))
 		if c_pad != 0:
 			var fv := FontVariation.new()
 			fv.base_font = ui_font
 			fv.spacing_glyph = c_pad
 			_cjk_batch_font = fv
-		var c_adv := _cjk_batch_font.get_string_size("中中中中中中中中", HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x / 8.0
+		var c_adv := _cjk_batch_font.get_string_size("中中中中中中中中", HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size).x / 8.0
 		var c_err := absf(c_adv - float(cell_w * 2))
 		if c_err <= 0.40:
 			_cjk_batch_ok = true
 			_cjk_max_run = clampi(int(floor(1.6 / maxf(0.02, c_err))), 4, 24)
-		var ascent := ui_font.get_ascent(font_size)
-		font_baseline = clampf((float(cell_h) + ascent - ui_font.get_descent(font_size)) * 0.5, 1.0, float(cell_h - 1))
+		var ascent := ui_font.get_ascent(text_size)
+		font_baseline = clampf((float(cell_h) + ascent - ui_font.get_descent(text_size)) * 0.5, 1.0, float(cell_h - 1))
 	else:
 		font_baseline = float(cell_h) * 0.82
 	queue_redraw()
@@ -261,7 +265,7 @@ func _draw() -> void:
 				continue
 			if cutout_enabled and (flags & FLAG_TERRAIN) != 0:
 				if run_x >= 0:
-					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1
 					run_x = -1
 					run_text = ""
@@ -280,7 +284,7 @@ func _draw() -> void:
 					run_text += " "
 					run_next_x = x + 1
 				elif run_x >= 0:
-					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1
 					run_x = -1
 					run_text = ""
@@ -291,7 +295,7 @@ func _draw() -> void:
 			# Coalesce horizontal ─ (0x2500) box-drawing lines into a single draw_rect!
 			if cp == 0x2500:
 				if run_x >= 0:
-					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1
 					run_x = -1
 					run_text = ""
@@ -309,7 +313,7 @@ func _draw() -> void:
 
 			if cp >= 0x2502 and cp <= 0x253C:
 				if run_x >= 0:
-					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1
 					run_x = -1
 					run_text = ""
@@ -328,7 +332,7 @@ func _draw() -> void:
 					run_next_x = x + step
 				else:
 					if run_x >= 0:
-						draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+						draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 						ds_calls += 1
 					run_x = x
 					run_next_x = x + step
@@ -337,15 +341,15 @@ func _draw() -> void:
 					run_text = _get_cached_glyph(cp)
 			else:
 				if run_x >= 0:
-					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1
 					run_x = -1
 					run_text = ""
-				draw_string(ui_font, Vector2(glyph_x[x], baseline_y), _get_cached_glyph(cp), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(fg_rgba))
+				draw_string(ui_font, Vector2(glyph_x[x], baseline_y), _get_cached_glyph(cp), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(fg_rgba))
 				ds_calls += 1
 
 		if run_x >= 0:
-			draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, _get_cached_color(run_fg))
+			draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 			ds_calls += 1
 		if hline_start >= 0:
 			draw_rect(Rect2(float(hline_start) * cw, floorf(py + ch * 0.5), float(cols - hline_start) * cw, 1.0), _get_cached_color(hline_fg))
@@ -367,7 +371,7 @@ func _draw() -> void:
 		var cy := clampi(cursor.y, 0, maxi(0, rows - 1))
 		var px := float(cx) * cw
 		var py := float(cy) * ch
-		var text_sz := ui_font.get_string_size(ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+		var text_sz := ui_font.get_string_size(ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size)
 		var pill_w := maxf(cw * 2.0, text_sz.x + 10.0)
 		var pill_h := ch + 4.0
 		if px + pill_w > size.x - 4.0:
@@ -375,4 +379,4 @@ func _draw() -> void:
 		var pill := Rect2(px, maxf(0.0, py - 2.0), pill_w, pill_h)
 		draw_rect(pill, Color(0.08, 0.14, 0.24, 0.96))
 		draw_rect(pill, Color(0.45, 0.82, 1.0, 0.95), false, 1.2)
-		draw_string(ui_font, Vector2(px + 5.0, maxf(0.0, py - 2.0) + font_baseline + 1.0), ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, Color(0.96, 0.98, 1.0))
+		draw_string(ui_font, Vector2(px + 5.0, maxf(0.0, py - 2.0) + font_baseline + 1.0), ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, Color(0.96, 0.98, 1.0))
