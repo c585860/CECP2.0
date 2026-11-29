@@ -633,7 +633,7 @@ static func get_tile_entry(resolved_id: String) -> Dictionary:
 
 static func draw_resolved_tile(board: Control, tile_in: Dictionary, origin: Vector2, cell_size: float,
 		roll := 0, subtile_idx := -1, rota := 0, tint := Color.WHITE, offset := Vector2.ZERO,
-		flip := false, layer_mode := LAYER_BOTH) -> bool:
+		flip := false, layer_mode := LAYER_BOTH, preview_size := Vector2.ZERO) -> bool:
 	if tile_in.is_empty():
 		return false
 	var tile: Dictionary = tile_in
@@ -658,6 +658,24 @@ static func draw_resolved_tile(board: Control, tile_in: Dictionary, origin: Vect
 	var zoom := Vector2.ONE * cell_size / Vector2(_base_size)
 	var at := origin + (Vector2(tile["offset"]) + offset) * zoom
 	var scale: Vector2 = zoom * float(tile["scale"])
+	if preview_size.x > 0.0 and preview_size.y > 0.0:
+		# Inventory art may use a tall sheet or a world-space sprite offset.
+		# Fit the actual atlas regions into the preview at their native aspect ratio.
+		var extent := Vector2.ZERO
+		for layer: Variant in [tile["bg"], tile["fg"]]:
+			var picked: Variant = _pick(layer, use_roll)
+			if picked is Array:
+				picked = picked.front() if not picked.is_empty() else -1
+			if not (picked is int or picked is float) or int(picked) < 0:
+				continue
+			var sprite := _sprite(int(picked))
+			if not sprite.is_empty():
+				var region: Rect2 = sprite[1]
+				extent = extent.max(region.size)
+		if not extent.x or not extent.y:
+			return false
+		scale = Vector2.ONE * minf(preview_size.x / extent.x, preview_size.y / extent.y)
+		at = origin + (preview_size - extent * scale) * 0.5
 	var rot_bg := rotates and (tile["fg"] is Array and (tile["fg"] as Array).is_empty())
 	if layer_mode == LAYER_BOTH or layer_mode == LAYER_BG_ONLY:
 		_draw_layer(board, tile["bg"], use_roll, angle, rot_bg, at, scale, tint, false)

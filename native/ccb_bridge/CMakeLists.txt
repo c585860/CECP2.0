@@ -69,6 +69,10 @@ file(GLOB CCB_CORE_SOURCES CONFIGURE_DEPENDS
     "${CCB_ROOT}/src/*.cpp"
     "${CCB_ROOT}/src/cata_allocator_c.c"
 )
+# The terminal-less CCB build omits the two curses wheel masks. Both ends
+# of the ImTui input adapter must agree on them.
+set_property(SOURCE "${CCB_ROOT}/src/cata_imgui.cpp" platform_imgui.cpp
+    APPEND PROPERTY COMPILE_DEFINITIONS BUTTON4_PRESSED=0x10000u BUTTON5_PRESSED=0x20000u)
 list(REMOVE_ITEM CCB_CORE_SOURCES
     "${CCB_ROOT}/src/main.cpp"
     "${CCB_ROOT}/src/platform_headless.cpp"
@@ -77,6 +81,7 @@ list(REMOVE_ITEM CCB_CORE_SOURCES
     "${CCB_ROOT}/src/loading_ui.cpp"
     "${CCB_ROOT}/src/vfx_emit.cpp"
     "${CCB_ROOT}/src/uilist.cpp"
+    "${CCB_ROOT}/src/crafting_gui.cpp"
     "${CCB_ROOT}/src/sounds.cpp"
     "${CCB_ROOT}/src/animation.cpp"
     "${CCB_ROOT}/src/action.cpp"
@@ -91,6 +96,15 @@ set(ANIMATION_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/animation_bridge.cpp")
 set(ACTION_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/action_bridge.cpp")
 set(INPUT_CONTEXT_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/input_context_bridge.cpp")
 set(MAIN_MENU_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/main_menu_bridge.cpp")
+set(CRAFTING_GUI_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/crafting_gui_bridge.cpp")
+
+add_custom_command(
+    OUTPUT "${CRAFTING_GUI_BRIDGE_CPP}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_crafting_gui.py"
+            "${CCB_ROOT}/src/crafting_gui.cpp" "${CRAFTING_GUI_BRIDGE_CPP}"
+    DEPENDS "${CCB_ROOT}/src/crafting_gui.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/patch_crafting_gui.py"
+    COMMENT "Syncing crafting_gui_bridge.cpp (only if upstream crafting_gui.cpp or patch changed)"
+)
 
 add_custom_command(
     OUTPUT "${MAIN_MENU_BRIDGE_CPP}"
@@ -200,6 +214,7 @@ add_library(ccb_bridge SHARED
     "${ACTION_BRIDGE_CPP}"
     "${INPUT_CONTEXT_BRIDGE_CPP}"
     "${MAIN_MENU_BRIDGE_CPP}"
+    "${CRAFTING_GUI_BRIDGE_CPP}"
 )
 target_compile_definitions(ccb_bridge PRIVATE CCB_BRIDGE_EXPORTS)
 target_include_directories(ccb_bridge PRIVATE

@@ -20,6 +20,7 @@
 #include "mtype.h"
 #include "npc.h"
 #include "output.h"
+#include "sounds.h"
 #include "trap.h"
 #include "veh_type.h"
 #include "vehicle.h"
@@ -461,6 +462,11 @@ uint64_t compute_world_state_sig(bool has_terrain, int rad_x, int rad_y) {
         }
     }
 
+    for (const tripoint_bub_ms &marker : sounds::get_footstep_markers()) {
+        mix(static_cast<uint32_t>(marker.x()));
+        mix(static_cast<uint32_t>(marker.y()));
+        mix(static_cast<uint32_t>(marker.z()));
+    }
     // Hash the same exposed terrain cells that supply world overlays.
     const int tx0 = std::max(0, st.work_terrain_x);
     const int ty0 = std::max(0, st.work_terrain_y);
@@ -587,6 +593,24 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     out.lights.clear();
     out.path_points.clear();
     out.sct_entries.clear();
+
+    // CCB has already applied hearing uncertainty. Use its map coordinates
+    // directly, including markers beyond the smaller curses terrain window.
+    for (const tripoint_bub_ms &marker : sounds::get_footstep_markers()) {
+        const int x = marker.x() - origin_x;
+        const int y = marker.y() - origin_y;
+        if (x < 0 || x >= width || y < 0 || y >= height || !here.inbounds(marker)) {
+            continue;
+        }
+        auto &tile = out.tiles[static_cast<size_t>(y) * width + x];
+        if (tile.overlay_cp != '?') {
+            tile.flags |= CCB_TILE_HAS_OVERLAY;
+            tile.overlay_kind = CCB_OV_SOUND;
+            tile.overlay_cp = marker.z() == z ? '?' : (marker.z() > z ? '^' : 'v');
+            tile.overlay_fg = nc_color_to_rgba(c_yellow);
+            tile.overlay_bg = nc_color_bg_rgba(c_yellow);
+        }
+    }
 
     // Pre-index visible creatures in the viewport so transient hit/explosion overlays can classify cleanly
     // and natural monster curses backgrounds (magenta/blue/purple/red mtype colors & status hilites) NEVER draw boxes!
@@ -775,8 +799,6 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                 } else if ((tc.codepoint == '^' || tc.codepoint == 'v') &&
                            tc.fg_rgba == z_marker_fg && tc.bg_rgba == z_marker_bg) {
                     ov_kind = CCB_OV_Z_CREATURE;
-                } else if (!sees_tile && tc.codepoint == '?') {
-                    ov_kind = CCB_OV_SOUND;
                 } else if (tc.codepoint == 0x2199u || tc.codepoint == 0x2196u ||
                            tc.codepoint == 0x2198u || tc.codepoint == 0x2197u) {
                     // Unobscuring cursor arrows ↙↖↘↗
@@ -804,7 +826,8 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                             ov_kind = CCB_OV_HIGHLIGHT;
                         }
                     }
-                } else if (tc.codepoint != 0 && tc.codepoint != ' ') {
+                } else if (tc.codepoint != 0 && tc.codepoint != ' ' &&
+                           !(cell.overlay_kind == CCB_OV_SOUND && tc.codepoint == cell.overlay_cp)) {
                     // Check if glyph differs from the tile's own terrain/furniture/item/creature ASCII symbol
                     const uint32_t ter_sym = static_cast<uint32_t>(real_tobj.symbol());
                     const uint32_t furn_sym = real_fobj ? static_cast<uint32_t>(real_fobj->symbol()) : 0u;

@@ -250,6 +250,24 @@ typedef struct CcbTermHeader {
     uint8_t  pad_hdr[3];
 } CcbTermHeader;
 
+// Pixel preview published together with a terminal frame. The native crafting UI
+// fills the item identity and the terminal cell rectangle; the host resolves the
+// tileset sprite. `frame_generation` must match CcbTermHeader.generation.
+typedef struct CcbCraftPreview {
+    uint64_t frame_generation;
+    int32_t  x;               // inner rect, terminal cells
+    int32_t  y;
+    int32_t  w;
+    int32_t  h;
+    int32_t  clip_x;          // visible part, terminal cells
+    int32_t  clip_y;
+    int32_t  clip_w;
+    int32_t  clip_h;
+    uint32_t fallback_cp;     // item symbol when no tileset sprite resolves
+    uint32_t fallback_fg;
+    int32_t  variant_offset;  // offset into the UTF-8 names buffer (id NUL variant NUL)
+} CcbCraftPreview;
+
 typedef struct CcbLoadingState {
     uint64_t seq;
     uint8_t  active;
@@ -505,6 +523,9 @@ CCB_API uint64_t ccb_get_scene3d_generation(void);
 CCB_API uint64_t ccb_get_audio_generation(void);
 CCB_API void     ccb_set_world_capture_radius(int rad_x, int rad_y);
 CCB_API int      ccb_copy_terminal_frame(CcbTermHeader *out_header, CcbTermCell *out_cells, int max_cells);
+// Zero if hidden or the terminal has advanced; otherwise the required names buffer length.
+CCB_API int      ccb_copy_craft_preview_v1(uint64_t generation, CcbCraftPreview *out_preview,
+                                           char *names, int capacity);
 CCB_API int      ccb_copy_world_snapshot(
     CcbWorldHeader *out_header,
     CcbWorldTile *out_tiles, int max_tiles,

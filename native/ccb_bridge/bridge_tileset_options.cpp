@@ -94,6 +94,8 @@ void discover_extra_tileset_folders(std::vector<options_manager::id_and_option> 
     const std::vector<std::filesystem::path> roots = {
         PATH_INFO::user_gfx().get_unrelative_path(),
         PATH_INFO::gfxdir().get_unrelative_path(),
+        // The Godot source project ships its item atlas beside the embedded CCB checkout.
+        (PATH_INFO::base_path().get_unrelative_path() / ".." / "art").lexically_normal(),
     };
 
     for (const auto &root : roots) {
