@@ -59,6 +59,25 @@ file(REMOVE "${_BUILTIN_MODS_TMP}")
 
 # Reuse CCB's third-party (flatbuffers, fmt, ghc, imtui headless, snmalloc, zstd) + Lua/Sol
 add_subdirectory("${CCB_ROOT}/src/third-party" "${CMAKE_CURRENT_BINARY_DIR}/third-party")
+# This host consumes the ImTui screen directly. Align glyph and widget cell
+# coordinates with the hit boxes sent to ImGui by the host's mouse adapter.
+get_target_property(IMTUI_SOURCES imtui SOURCES)
+set(IMTUI_CELL_SOURCES "")
+foreach(relative IN ITEMS imgui/imgui.cpp imgui/imgui_widgets.cpp imtui/imtui-impl-text.cpp)
+    get_filename_component(stem "${relative}" NAME_WE)
+    set(original "${CCB_ROOT}/src/third-party/${relative}")
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${stem}_cells.cpp")
+    list(REMOVE_ITEM IMTUI_SOURCES "${relative}")
+    add_custom_command(OUTPUT "${generated}"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_imtui_cells.py" "${original}" "${generated}"
+        DEPENDS "${original}" "${CMAKE_CURRENT_SOURCE_DIR}/patch_imtui_cells.py"
+        VERBATIM)
+    list(APPEND IMTUI_CELL_SOURCES "${generated}")
+endforeach()
+add_custom_target(bridge_imtui_cells DEPENDS ${IMTUI_CELL_SOURCES})
+add_dependencies(imtui bridge_imtui_cells)
+set_property(TARGET imtui PROPERTY SOURCES "${IMTUI_SOURCES};${IMTUI_CELL_SOURCES}")
+target_include_directories(imtui PRIVATE "${CCB_ROOT}/src/third-party/imgui" "${CCB_ROOT}/src/third-party/imtui")
 add_subdirectory("${CCB_ROOT}/src/lua" "${CMAKE_CURRENT_BINARY_DIR}/lua")
 add_subdirectory("${CCB_ROOT}/src/sol" "${CMAKE_CURRENT_BINARY_DIR}/sol")
 
@@ -71,7 +90,7 @@ file(GLOB CCB_CORE_SOURCES CONFIGURE_DEPENDS
 )
 # The terminal-less CCB build omits the two curses wheel masks. Both ends
 # of the ImTui input adapter must agree on them.
-set_property(SOURCE "${CCB_ROOT}/src/cata_imgui.cpp" platform_imgui.cpp
+set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/cata_imgui_bridge.cpp" platform_imgui.cpp
     APPEND PROPERTY COMPILE_DEFINITIONS BUTTON4_PRESSED=0x10000u BUTTON5_PRESSED=0x20000u)
 list(REMOVE_ITEM CCB_CORE_SOURCES
     "${CCB_ROOT}/src/main.cpp"
@@ -86,8 +105,43 @@ list(REMOVE_ITEM CCB_CORE_SOURCES
     "${CCB_ROOT}/src/animation.cpp"
     "${CCB_ROOT}/src/action.cpp"
     "${CCB_ROOT}/src/input_context.cpp"
+    "${CCB_ROOT}/src/worldfactory.cpp"
+    "${CCB_ROOT}/src/ui_manager.cpp"
     "${CCB_ROOT}/src/main_menu.cpp"
 )
+
+# Keep desktop popup sizing and query lifetimes in the generated bridge units.
+set(POPUP_BRIDGE_SOURCES "")
+foreach(unit IN ITEMS cata_imgui popup input_popup string_input_popup)
+    set(original "${CCB_ROOT}/src/${unit}.cpp")
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${unit}_bridge.cpp")
+    list(REMOVE_ITEM CCB_CORE_SOURCES "${original}")
+    add_custom_command(OUTPUT "${generated}"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_popup.py" "${original}" "${generated}"
+        DEPENDS "${original}" "${CMAKE_CURRENT_SOURCE_DIR}/patch_popup.py"
+        VERBATIM)
+    list(APPEND POPUP_BRIDGE_SOURCES "${generated}")
+endforeach()
+
+# Curses screens with multiple child panes reserve padding once on the outer frame.
+set(MANAGEMENT_WINDOW_SOURCES "")
+foreach(unit IN ITEMS advanced_inv armor_layers bionics_ui mutation_ui diary_ui proficiency_ui)
+    if(unit STREQUAL "bionics_ui" OR unit STREQUAL "mutation_ui")
+        set(patcher "${CMAKE_CURRENT_SOURCE_DIR}/patch_body_windows.py")
+    elseif(unit STREQUAL "diary_ui" OR unit STREQUAL "proficiency_ui")
+        set(patcher "${CMAKE_CURRENT_SOURCE_DIR}/patch_journal_windows.py")
+    else()
+        set(patcher "${CMAKE_CURRENT_SOURCE_DIR}/patch_equipment_windows.py")
+    endif()
+    set(original "${CCB_ROOT}/src/${unit}.cpp")
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${unit}_bridge.cpp")
+    list(REMOVE_ITEM CCB_CORE_SOURCES "${original}")
+    add_custom_command(OUTPUT "${generated}"
+        COMMAND ${Python3_EXECUTABLE} "${patcher}" "${original}" "${generated}"
+        DEPENDS "${original}" "${patcher}"
+        VERBATIM)
+    list(APPEND MANAGEMENT_WINDOW_SOURCES "${generated}")
+endforeach()
 
 # Generate patched uilist/sounds/animation bridges out-of-tree (each script writes ONLY if changed!)
 set(UILIST_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/uilist_bridge.cpp")
@@ -97,6 +151,23 @@ set(ACTION_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/action_bridge.cpp")
 set(INPUT_CONTEXT_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/input_context_bridge.cpp")
 set(MAIN_MENU_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/main_menu_bridge.cpp")
 set(CRAFTING_GUI_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/crafting_gui_bridge.cpp")
+
+set(WORLDFACTORY_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/worldfactory_bridge.cpp")
+set(UI_MANAGER_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/ui_manager_bridge.cpp")
+add_custom_command(
+    OUTPUT "${UI_MANAGER_BRIDGE_CPP}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_ui_manager.py"
+            "${CCB_ROOT}/src/ui_manager.cpp" "${UI_MANAGER_BRIDGE_CPP}"
+    DEPENDS "${CCB_ROOT}/src/ui_manager.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/patch_ui_manager.py"
+    VERBATIM
+)
+add_custom_command(
+    OUTPUT "${WORLDFACTORY_BRIDGE_CPP}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_worldfactory.py"
+            "${CCB_ROOT}/src/worldfactory.cpp" "${WORLDFACTORY_BRIDGE_CPP}"
+    DEPENDS "${CCB_ROOT}/src/worldfactory.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/patch_worldfactory.py"
+    VERBATIM
+)
 
 add_custom_command(
     OUTPUT "${CRAFTING_GUI_BRIDGE_CPP}"
@@ -119,6 +190,7 @@ add_custom_command(
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_input_context.py"
             "${CCB_ROOT}/src/input_context.cpp" "${INPUT_CONTEXT_BRIDGE_CPP}"
     DEPENDS "${CCB_ROOT}/src/input_context.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/patch_input_context.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/keybindings_layout.inc"
     COMMENT "Syncing input_context_bridge.cpp"
 )
 
@@ -156,6 +228,27 @@ add_custom_command(
 # with zero ar overhead):
 # - Stable-only STL/fmt/flatbuffers PCH prevents cascade rebuilds on upstream header edits!
 # - Zero dependency on ccb_bridge headers so modifying bridge files NEVER recompiles ccb_core!
+set(CURSES_WINDOW_SOURCES)
+foreach(unit IN ITEMS ui_helpers output options inventory_ui messages morale character_health)
+    set(original "${CCB_ROOT}/src/${unit}.cpp")
+    set(adapted "${CMAKE_CURRENT_BINARY_DIR}/${unit}_window_bridge.cpp")
+    list(REMOVE_ITEM CCB_CORE_SOURCES "${original}")
+    add_custom_command(OUTPUT "${adapted}"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_curses_windows.py" "${original}" "${adapted}"
+        DEPENDS "${original}" "${CMAKE_CURRENT_SOURCE_DIR}/patch_curses_windows.py"
+        VERBATIM)
+    list(APPEND CURSES_WINDOW_SOURCES "${adapted}")
+endforeach()
+foreach(unit IN ITEMS player_display construction dialogue_win npctalk mp_inventory_activity)
+    set(original "${CCB_ROOT}/src/${unit}.cpp")
+    set(adapted "${CMAKE_CURRENT_BINARY_DIR}/${unit}_panel_bridge.cpp")
+    list(REMOVE_ITEM CCB_CORE_SOURCES "${original}")
+    add_custom_command(OUTPUT "${adapted}"
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_curses_panels.py" "${original}" "${adapted}"
+        DEPENDS "${original}" "${CMAKE_CURRENT_SOURCE_DIR}/patch_curses_panels.py"
+        VERBATIM)
+    list(APPEND CURSES_WINDOW_SOURCES "${adapted}")
+endforeach()
 add_library(ccb_core OBJECT ${CCB_CORE_SOURCES})
 target_include_directories(ccb_core PUBLIC
     "${CMAKE_CURRENT_BINARY_DIR}"
@@ -197,7 +290,11 @@ endif()
 
 # Modular Godot bridge DLL (exports ONLY CCB_API pure-C functions; incremental rebuild = 1-3s!)
 add_library(ccb_bridge SHARED
+    ${CURSES_WINDOW_SOURCES}
+    ${POPUP_BRIDGE_SOURCES}
+    ${MANAGEMENT_WINDOW_SOURCES}
     bridge_state.cpp
+    bridge_window_layers.cpp
     bridge_lifecycle.cpp
     bridge_tileset_options.cpp
     bridge_world_snapshot.cpp
@@ -214,6 +311,8 @@ add_library(ccb_bridge SHARED
     "${ACTION_BRIDGE_CPP}"
     "${INPUT_CONTEXT_BRIDGE_CPP}"
     "${MAIN_MENU_BRIDGE_CPP}"
+    "${WORLDFACTORY_BRIDGE_CPP}"
+    "${UI_MANAGER_BRIDGE_CPP}"
     "${CRAFTING_GUI_BRIDGE_CPP}"
 )
 target_compile_definitions(ccb_bridge PRIVATE CCB_BRIDGE_EXPORTS)

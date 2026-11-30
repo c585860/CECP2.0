@@ -25,8 +25,6 @@ struct CraftPreviewStaging {
 
 inline CraftPreviewStaging craft_preview_staging;
 
-uint32_t front_imgui_root();
-
 inline void clear_craft_preview(uint32_t owner_window = 0) {
     craft_preview_staging.valid = false;
     craft_preview_staging.owner_window = owner_window;

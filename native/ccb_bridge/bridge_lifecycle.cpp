@@ -467,6 +467,20 @@ CCB_API int ccb_copy_terminal_frame(CcbTermHeader *out_header, CcbTermCell *out_
     return total;
 }
 
+CCB_API int ccb_copy_terminal_windows_v1(uint64_t generation, CcbTermWindow *out, int capacity) {
+    auto &st = ccb_bridge::state();
+    std::lock_guard<std::mutex> lk(st.snap_mtx);
+    if (generation != st.published_term.header.generation) {
+        return -1;
+    }
+    const auto &windows = st.published_term.windows;
+    const int count = static_cast<int>(windows.size());
+    if (out && capacity >= count) {
+        std::copy(windows.begin(), windows.end(), out);
+    }
+    return count;
+}
+
 CCB_API int ccb_copy_craft_preview_v1(uint64_t generation, CcbCraftPreview *out_preview,
                                       char *names, int capacity) {
     if (!out_preview) {

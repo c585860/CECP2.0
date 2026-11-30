@@ -56,6 +56,7 @@ struct HostEvent {
 struct TermSnapshot {
     CcbTermHeader header{};
     std::vector<CcbTermCell> cells;
+    std::vector<CcbTermWindow> windows;
 };
 
 struct WorldSnapshot {
@@ -123,6 +124,7 @@ struct BridgeState {
     int work_cursor_y = 0;
     bool work_cursor_active = false;
     std::vector<CcbTermCell> work_cells;
+    std::vector<CcbTermWindow> work_windows;
     std::vector<CcbTermCell> curses_layer; // persistent curses screen before ImTui overlay
 
     // Vanilla loading screen state (gfx/loading_screens/ artwork + tips + real-time steps)
@@ -202,9 +204,6 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain);
 
 // Populates multi-Z Scene3DSnapshot using CCB's exact 3D renderer logic (called only when render3d_enabled)
 void capture_scene3d_snapshot(Scene3DSnapshot &out, uint64_t gen, bool has_terrain);
-
-// Composites active ImTui windows on top of curses_layer -> work_cells
-void composite_imtui_onto_work_buffer();
 
 // Resize helper called from platform_input when HostEventKind::Resize arrives
 void apply_host_resize(int cols, int rows);

@@ -1,4 +1,5 @@
 #include "bridge_state.hpp"
+#include "bridge_window_layers.hpp"
 
 #include "avatar.h"
 #include "game.h"
@@ -176,13 +177,13 @@ void BridgeState::clear_work_buffers() {
 }
 
 void BridgeState::publish_frame() {
-    if (work_cols <= 0 || work_rows <= 0) {
+    if (work_cols <= 0 || work_rows <= 0 || (GImGui && GImGui->WithinFrameScope)) {
         return;
     }
 
     // Start from curses backing layer, then composite any active ImTui windows on top
     work_cells = curses_layer;
-    composite_imtui_onto_work_buffer();
+    composite_window_layers(*this);
 
     // Detect if any terrain cells survived unoccluded on screen
     bool has_terrain = false;
@@ -219,17 +220,12 @@ void BridgeState::publish_frame() {
     }
     int cur_x = work_cursor_x;
     int cur_y = work_cursor_y;
-    bool has_active_imgui = false;
+    const bool has_active_imgui = front_imgui_root() != 0;
     bool imgui_wants_text = false;
     if (ImGui::GetCurrentContext() != nullptr && GImGui != nullptr) {
-        for (int i = 0; i < GImGui->Windows.Size; ++i) {
-            const ImGuiWindow *w = GImGui->Windows[i];
-            if (w && w->Active && !w->Hidden && !w->Collapsed && w->Size.x > 0.0f && w->Size.y > 0.0f) {
-                has_active_imgui = true;
-                break;
-            }
-        }
-        imgui_wants_text = ImGui::GetIO().WantTextInput;
+        const ImGuiWindow *editor = GImGui->ActiveIdWindow;
+        imgui_wants_text = has_active_imgui && editor && editor->RootWindow &&
+                           editor->RootWindow->ID == front_imgui_root() && ImGui::GetIO().WantTextInput;
         if (imgui_wants_text) {
             const ImVec2 ime_pos = GImGui->PlatformImeData.InputPos;
             if (ime_pos.x > 0.0f || ime_pos.y > 0.0f) {
@@ -307,6 +303,9 @@ void BridgeState::publish_frame() {
         !craft_preview_matches( preview, published_preview );
     const bool term_changed =
         preview_changed ||
+        (published_term.windows.size() != work_windows.size()) ||
+        (!work_windows.empty() && std::memcmp(published_term.windows.data(), work_windows.data(),
+                                             work_windows.size() * sizeof(CcbTermWindow)) != 0) ||
         (published_term.cells.size() != work_cells.size()) ||
         (published_term.header.cols != hdr.cols) ||
         (published_term.header.rows != hdr.rows) ||
@@ -336,6 +335,7 @@ void BridgeState::publish_frame() {
         std::lock_guard<std::mutex> lk(snap_mtx);
         if (term_changed) {
             published_term.header = hdr;
+            published_term.windows = work_windows;
             published_term.cells.resize(work_cells.size());
             if (!work_cells.empty()) {
                 std::memcpy(published_term.cells.data(), work_cells.data(),

@@ -214,6 +214,8 @@ func check_quality_links() -> void:
 
 
 func capture(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var file := ProjectSettings.globalize_path(OUT.path_join(name + ".png"))
 	check(root.get_texture().get_image().save_png(file) == OK, name)
@@ -277,7 +279,16 @@ func _run() -> void:
 	await key(27)
 	await key(ord("&"), "&")
 	await wait_ui(0.8)
-	check(has("配方库") and int(frame().cols) >= 120, "宽窗三栏")
+	var wide := frame()
+	var favorites := find_text(wide, "收藏")
+	var search := find_text(wide, "搜索配方名称")
+	var result := find_text(wide, "配方成品")
+	check(int(wide.cols) >= 120 and favorites.x >= 0 and search.x >= 0 and result.x > search.x,
+			"宽窗分类、搜索和成品三处入口")
+	check(find_text(wide, "制作").y != favorites.y and search.y == favorites.y + 4,
+			"分类栏从收藏开始，下方紧接面板和搜索框")
+	check(not has("配方库") and not has("个配方") and not has(" 成品 "),
+			"宽窗省去重复栏标题和总数")
 	var first := inspect_item("配方一")
 	await capture("craft-wide")
 	var list_top := find_text(frame(), "▾ ")
@@ -289,14 +300,14 @@ func _run() -> void:
 	check(first != second, "切换配方改变成品 ID")
 	await capture("craft-second")
 	await key(0x105)
-	check(has("配方库"), "键盘选择子类")
+	check(has("搜索配方名称"), "键盘选择子类")
 	var was_empty := has("可制作 0")
 	await click("▾ ")
-	check(preview_id().is_empty() and has("配方库"), "收起分组后清空当前配方")
+	check(preview_id().is_empty() and has("可制作"), "收起分组后清空当前配方")
 	await click("▸ ")
 	check(preview_id() == first, "再次展开分组选择首个配方")
 	await click("可制作")
-	check(has("配方库") and (not was_empty or preview_id().is_empty()), "仅显示可制作配方")
+	check(has("可制作") and (not was_empty or preview_id().is_empty()), "仅显示可制作配方")
 	await click("全部 ")
 	await click("搜索配方名称")
 	check(preview_id().is_empty() and not host._craft_preview.visible, "搜索弹窗遮挡预览")

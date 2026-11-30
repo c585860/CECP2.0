@@ -12,13 +12,14 @@ def replace_exact(src: str, old: str, new: str, label: str) -> str:
         raise RuntimeError(f"patch_uilist.py: failed to find anchor [{label}] in {src_path}")
     return src.replace(old, new, 1)
 
-# 0. Shared scope header: identifies the uilist instance whose query is running.
-text = replace_exact(
-    text,
-    '#include "uilist.h"\n',
-    '#include "uilist.h"\n\n#include "bridge_ui_scope.hpp"\n',
-    "include_ui_scope",
-)
+text = replace_exact(text, '#include "uilist.h"\n',
+                     '#include "uilist.h"\n#include "bridge_window_layers.hpp"\n#include "bridge_window_layout.hpp"\n', "window_layers")
+text = replace_exact(text, "void uilist_impl::draw_controls()\n{",
+                     "void uilist_impl::draw_controls()\n{\n    ccb_bridge::identify_window( this );",
+                     "window_owner")
+text = replace_exact(text, "    shared_ptr_fast<uilist_impl> ui = create_or_get_ui();",
+                     "    shared_ptr_fast<uilist_impl> ui = create_or_get_ui();\n"
+                     "    ccb_bridge::ModalScope modal_scope( ui.get() );", "query_scope")
 
 # 1. Fit menu_size to actual available content region whenever desired_bounds is set (fixes 4-row wishitem/wishmonster/wishmutate!)
 text = replace_exact(
@@ -61,6 +62,30 @@ text = replace_exact(
 )
 
 # 2. Accurate CJK/UTF-8 display width in ImTui mode so Chinese menus never clip on the right
+text = replace_exact(text, "void uilist::calc_data()\n{", """static bool short_choice_menu( const uilist &menu, bool has_tabs )
+{
+    return !menu.entries.empty() && menu.entries.size() <= 8 && !has_tabs && menu.text.empty() &&
+           menu.footer_text.empty() && !menu.desc_enabled && !menu.desired_bounds && !menu.callback &&
+           std::none_of( menu.entries.begin(), menu.entries.end(), []( const uilist_entry &entry ) {
+               return !entry.ctxt.empty() || entry.txt.find( '\\n' ) != std::string::npos;
+           } );
+}
+
+void uilist::calc_data()
+{""", "short_list_criteria")
+text = replace_exact(text, "    ImGuiStyle s = ImGui::GetStyle();", """    ImGuiStyle s = ImGui::GetStyle();
+    const bool compact = short_choice_menu( *this, !categories.empty() );
+    const auto padding_cells = compact ? ccb_bridge::short_menu_padding : ccb_bridge::standard_padding;
+    if( compact ) {
+        s.WindowPadding = ImVec2( padding_cells.x, padding_cells.y );
+    }
+    if( auto window = ui.lock() ) {
+        ccb_bridge::set_window_padding( window.get(), padding_cells );
+    }""", "short_list_measurement")
+text = replace_exact(text, "    return current_ui;\n}", """    ccb_bridge::set_window_padding( current_ui.get(), short_choice_menu( *this, !categories.empty() ) ?
+                                    ccb_bridge::short_menu_padding : ccb_bridge::standard_padding );
+    return current_ui;
+}""", "short_list_first_draw")
 text = replace_exact(
     text,
     """static ImVec2 calc_size( std::string_view line )
@@ -140,7 +165,7 @@ text = replace_exact(
         }
     }
     calculated_menu_size.y = std::max(
-                                 ImGui::GetTextLineHeightWithSpacing() * 4.0f,
+                                 ImGui::GetTextLineHeightWithSpacing() * ( compact ? 1.0f : 4.0f ),
                                  std::min(
                                      std::max( 1.0f, max_avail_height - additional_height ),
                                      vmax * ImGui::GetTextLineHeightWithSpacing() ) ) + frame_padding_y;
@@ -166,115 +191,13 @@ text = replace_exact(
     "calc_data_bounds_scaling",
 )
 
-# 4. Main-menu inner padding: the tagged uilist grows by the card margins and keeps
-#    the title, tabs and list inset from the frame.
+# The root ImTui window supplies the common margin. Explicit bounds must account
+# for both vertical margins, including standard uilists without a title bar.
 text = replace_exact(
     text,
-    """    const float item_double_spacing_y = s.ItemSpacing.y * 2.0;
-""",
-    """    const float item_double_spacing_y = s.ItemSpacing.y * 2.0;
-
-    // Scoped menus (Esc > main menu) draw a black card inside the window frame:
-    // two cells left/right and one line above the title and below the last row.
-    const bool bridge_padded_menu =
-        ccb_bridge::uilist_scope_matches( this, ccb_bridge::UiScopeKind::MainMenu );
-    const float bridge_pad_x = bridge_padded_menu
-        ? ccb_bridge::main_menu_extra_x( calc_size( "X" ).x, s.WindowPadding.x )
-        : 0.0f;
-    const float bridge_pad_y = bridge_padded_menu
-        ? static_cast<float>( ccb_bridge::UI_SCOPE_LINE_PADDING ) * ImGui::GetTextLineHeight()
-        : 0.0f;
-""",
-    "calc_data_scope_metrics",
-)
-
-text = replace_exact(
-    text,
-    """    float additional_height = title_size.y + text_size.y + desc_size.y + tabs_size.y +
-                              window_border + frame_padding_y;""",
-    """    float additional_height = title_size.y + text_size.y + desc_size.y + tabs_size.y +
-                              window_border + frame_padding_y + 2.0f * bridge_pad_y;""",
-    "calc_data_additional_height",
-)
-
-text = replace_exact(
-    text,
-    """    const float max_menu_x = std::max( 16.0f, max_avail_width - extra_space_left - extra_space_right - 2.0f );
-    if( calculated_menu_size.x > max_menu_x ) {
-        calculated_menu_size.x = max_menu_x;
-        calculated_label_width = std::max( 8.0f, max_menu_x - calculated_hotkey_width - calculated_secondary_width - padding * 3.0f );
-    }
-
-    float longest_line_width = std::min( max_menu_x, std::max( { title_size.x, text_size.x,
-                                           calculated_menu_size.x, desc_size.x } ) );
-    calculated_bounds.w = std::min( vp_size.x, extra_space_left + extra_space_right + longest_line_width
-                          + window_padding_x + window_border );
-    calculated_bounds.h = std::min( vp_size.y, calculated_menu_size.y + additional_height );""",
-    """    const float max_menu_x = std::max( 16.0f,
-                                       max_avail_width - extra_space_left - extra_space_right -
-                                       2.0f - 2.0f * bridge_pad_x );
-    if( calculated_menu_size.x > max_menu_x ) {
-        calculated_menu_size.x = max_menu_x;
-        calculated_label_width = std::max( 8.0f, max_menu_x - calculated_hotkey_width - calculated_secondary_width - padding * 3.0f );
-    }
-
-    float longest_line_width = std::min( max_menu_x, std::max( { title_size.x, text_size.x,
-                                           calculated_menu_size.x, desc_size.x } ) );
-    calculated_bounds.w = std::min( vp_size.x, extra_space_left + extra_space_right + longest_line_width
-                          + window_padding_x + window_border + 2.0f * bridge_pad_x );
-    calculated_bounds.h = std::min( vp_size.y, calculated_menu_size.y + additional_height );""",
-    "calc_data_bounds_with_padding",
-)
-
-text = replace_exact(
-    text,
-    """void uilist_impl::draw_controls()
-{
-#if defined(TILES)""",
-    """void uilist_impl::draw_controls()
-{
-    const bool bridge_padded_menu =
-        ccb_bridge::uilist_scope_matches( &parent, ccb_bridge::UiScopeKind::MainMenu );
-    const float bridge_pad_x = ccb_bridge::main_menu_extra_x(
-                                   ImGui::CalcTextSize( "X" ).x, ImGui::GetStyle().WindowPadding.x );
-    if( bridge_padded_menu ) {
-        ImGui::Indent( bridge_pad_x );
-        ImGui::Dummy( ImVec2( 0.0f, static_cast<float>( ccb_bridge::UI_SCOPE_LINE_PADDING ) *
-                              ImGui::GetTextLineHeight() ) );
-    }
-#if defined(TILES)""",
-    "draw_controls_scope_inset",
-)
-
-text = replace_exact(
-    text,
-    """    if( parent.desc_enabled ) {
-        ImGui::Separator();
-        std::string description;
-        if( !parent.footer_text.empty() ) {
-            description = parent.footer_text;
-        } else {
-            description = parent.entries[parent.previewing].desc;
-        }
-        cataimgui::draw_colored_text( description );
-    }
-}""",
-    """    if( parent.desc_enabled ) {
-        ImGui::Separator();
-        std::string description;
-        if( !parent.footer_text.empty() ) {
-            description = parent.footer_text;
-        } else {
-            description = parent.entries[parent.previewing].desc;
-        }
-        cataimgui::draw_colored_text( description );
-    }
-
-    if( bridge_padded_menu ) {
-        ImGui::Unindent( bridge_pad_x );
-    }
-}""",
-    "draw_controls_scope_unindent",
+    "window_border + frame_padding_y;",
+    "window_border + frame_padding_y + 2.0f * s.WindowPadding.y;",
+    "vertical_window_padding",
 )
 
 dst_path.parent.mkdir(parents=True, exist_ok=True)

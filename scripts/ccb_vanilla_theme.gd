@@ -20,6 +20,13 @@ const BG_INPUT := Color(0.04, 0.04, 0.04, 1.0)
 const BORDER := Color(1.0, 1.0, 1.0, 0.50)
 const BORDER_BRIGHT := Color(1.0, 1.0, 1.0, 0.88)
 const BORDER_DIM := Color(0.45, 0.45, 0.45, 0.55)
+const MODAL_SHADE := Color(0.0, 0.0, 0.0, 0.45)
+const DEFAULT_CELL := Vector2i(8, 20)
+const COMPACT_CELL := Vector2i(7, 16)
+const DEFAULT_GRID_MIN := Vector2i(640, 480)
+const UI_FONT_PATH := "res://art/fonts/SarasaFixedSC-Regular.ttf"
+const FALLBACK_FONT_PATH := "res://art/fonts/unifont.ttf"
+static var _ui_font: Font
 const SEPARATOR := Color(0.55, 0.23, 0.38, 0.80) # exact ImGuiCol_Separator from default_style.json!
 
 # Classic 16-color curses palette (exact CCB color.cpp)
@@ -60,6 +67,46 @@ const TAG_HEX := {
 }
 
 
+static func interface_font() -> Font:
+	if _ui_font == null:
+		var primary := _load_font(UI_FONT_PATH)
+		var fallback := _load_font(FALLBACK_FONT_PATH)
+		if primary != null:
+			if fallback != null:
+				primary.fallbacks = [fallback]
+			_ui_font = primary
+		elif fallback != null:
+			_ui_font = fallback
+		else:
+			var system := SystemFont.new()
+			system.font_names = PackedStringArray(["Microsoft YaHei UI", "Noto Sans Mono CJK SC", "monospace"])
+			system.hinting = TextServer.HINTING_NORMAL
+			system.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+			_ui_font = system
+	return _ui_font
+
+
+static func _load_font(path: String) -> FontFile:
+	var font: FontFile
+	if FileAccess.file_exists(path):
+		font = FontFile.new()
+		if font.load_dynamic_font(path) != OK:
+			font = null
+	if font == null and ResourceLoader.exists(path):
+		font = load(path) as FontFile
+	if font != null:
+		font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		font.hinting = TextServer.HINTING_NORMAL
+		font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return font
+
+
+# Camera projection and window stretch can both put an overlay glyph between output pixels.
+static func snap_text_position(canvas: CanvasItem, baseline: Vector2) -> Vector2:
+	var screen := canvas.get_screen_transform()
+	return screen.affine_inverse() * (screen * baseline).round()
+
+
 static func box(bg := BG_BLACK, border := BORDER, pad_x := 8, pad_y := 6, border_w := 1) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -71,6 +118,73 @@ static func box(bg := BG_BLACK, border := BORDER, pad_x := 8, pad_y := 6, border
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	return sb
+
+
+static func cell_size_for_area(area: Vector2) -> Vector2i:
+	return COMPACT_CELL if area.x < DEFAULT_GRID_MIN.x or area.y < DEFAULT_GRID_MIN.y else DEFAULT_CELL
+
+
+static func window_box(area: Vector2) -> StyleBoxFlat:
+	var cell := cell_size_for_area(area)
+	return box(BG_BLACK, BORDER_BRIGHT, cell.x * 2, cell.y)
+
+
+static func short_menu_box(area: Vector2) -> StyleBoxFlat:
+	return box(BG_BLACK, BORDER_BRIGHT, 1 + cell_size_for_area(area).x, 1)
+
+
+# Keep the heading visible. Only the wrapped help text scrolls on short screens.
+class KeyHelpScroll extends ScrollContainer:
+	var available_area: Control
+	var panel: PanelContainer
+	var body: Control
+	var fit_pending := false
+
+	func _init(area: Control, window_panel: PanelContainer, content: Control) -> void:
+		available_area = area
+		panel = window_panel
+		body = content
+		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		area.resized.connect(_queue_fit)
+		body.minimum_size_changed.connect(_queue_fit)
+		panel.minimum_size_changed.connect(_queue_fit)
+
+	func _ready() -> void:
+		_queue_fit()
+
+	func _queue_fit() -> void:
+		if not fit_pending and is_inside_tree():
+			fit_pending = true
+			_fit.call_deferred()
+
+	func _fit() -> void:
+		fit_pending = false
+		if not is_inside_tree():
+			return
+		var header_height := panel.get_minimum_size().y - get_combined_minimum_size().y
+		var limit := maxf(1, available_area.size.y - 8 - header_height)
+		custom_minimum_size.y = minf(body.get_combined_minimum_size().y, limit)
+
+
+static func add_window_body(area: Control, panel: PanelContainer, column: VBoxContainer, gap: int, fit_height: bool) -> VBoxContainer:
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", gap)
+	var scroll := KeyHelpScroll.new(area, panel, body) if fit_height else ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	scroll.add_child(body)
+	column.add_child(scroll)
+	return body
+
+
+static func set_window_margins(container: MarginContainer, area: Vector2) -> void:
+	var cell := cell_size_for_area(area)
+	container.add_theme_constant_override("margin_left", cell.x * 2)
+	container.add_theme_constant_override("margin_right", cell.x * 2)
+	container.add_theme_constant_override("margin_top", cell.y)
+	container.add_theme_constant_override("margin_bottom", cell.y)
 
 
 static func divider(col := BORDER_DIM) -> ColorRect:
@@ -100,21 +214,21 @@ static func style_button(button: Button, selected := false, danger := false) -> 
 	button.add_theme_font_size_override("font_size", 13)
 
 
-static func style_row_button(button: Button, selected := false, fg := C_LTGRAY) -> void:
+static func style_row_button(button: Button, selected := false, fg := C_LTGRAY, pad_x := 6) -> void:
 	var norm_bg := BG_SELECT if selected else Color(0, 0, 0, 0)
 	var sb_n := StyleBoxFlat.new()
 	sb_n.bg_color = norm_bg
 	sb_n.set_border_width_all(0)
 	sb_n.set_corner_radius_all(0)
-	sb_n.content_margin_left = 6
-	sb_n.content_margin_right = 6
+	sb_n.content_margin_left = pad_x
+	sb_n.content_margin_right = pad_x
 	sb_n.content_margin_top = 2
 	sb_n.content_margin_bottom = 2
 	var sb_h := sb_n.duplicate() as StyleBoxFlat
 	sb_h.bg_color = BG_SELECT if selected else BG_HOVER
 	button.add_theme_stylebox_override("normal", sb_n)
 	button.add_theme_stylebox_override("hover", sb_h)
-	button.add_theme_stylebox_override("pressed", box(BG_ACTIVE, BORDER_BRIGHT, 6, 2, 0))
+	button.add_theme_stylebox_override("pressed", box(BG_ACTIVE, BORDER_BRIGHT, pad_x, 2, 0))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.add_theme_color_override("font_color", C_WHITE if selected else fg)
 	button.add_theme_color_override("font_hover_color", C_WHITE)

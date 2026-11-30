@@ -4,6 +4,7 @@ extends RefCounted
 # Includes category filtering and CCB clothing/bedding dismantling into cloth rags.
 
 const CCB = preload("res://scripts/ccb_theme.gd")
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 const NONE := Vector2i(-1, -1)
 const BAG_CATS := ["全部", "兵刃", "食粮", "茶水", "医药", "着装", "典籍", "器具", "杂物"]
 
@@ -183,6 +184,21 @@ static func water(game: Control, p: Vector2i, fill: bool) -> void:
 	dialog.cancel_button_text = "取消"
 	dialog.theme = game.theme
 	dialog.exclusive = true
+	if game.world.is_cataclysm_pack():
+		dialog.transient = true
+		var shade := ColorRect.new()
+		shade.color = VUI.MODAL_SHADE
+		game.add_child(shade)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var previous_focus := game.get_viewport().gui_get_focus_owner()
+		dialog.add_theme_stylebox_override("panel", VUI.window_box(game.size))
+		shade.resized.connect(func(): dialog.add_theme_stylebox_override("panel", VUI.window_box(game.size)))
+		dialog.tree_exiting.connect(func():
+			if is_instance_valid(shade):
+				shade.hide()
+				shade.queue_free()
+			if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree():
+				previous_focus.grab_focus())
 	var body := VBoxContainer.new()
 	body.custom_minimum_size = Vector2(286, 74)
 	dialog.add_child(body)

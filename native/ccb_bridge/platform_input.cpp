@@ -1,4 +1,5 @@
 #include "bridge_state.hpp"
+#include "bridge_window_layers.hpp"
 
 #include "cached_options.h"
 #include "cata_imgui.h"
@@ -8,12 +9,50 @@
 #include "input_replay.h"
 #include "ui_manager.h"
 
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <stdexcept>
 
 namespace {
 
 std::chrono::steady_clock::time_point g_last_nonblock_publish{};
+
+// Button release may reach the worker after the press has already closed a
+// query. Keep that release out of the input context which just regained focus.
+struct MousePress {
+    bool held = false;
+    bool rejected = false;
+    uint32_t owner = 0;
+};
+thread_local MousePress press_owners[2];
+
+bool discard_modal_mouse(const ccb_bridge::HostEvent &ev,
+                         const std::vector<CcbTermWindow> &windows) {
+    const auto blocker = std::find_if(windows.rbegin(), windows.rend(),
+        [](const CcbTermWindow &w) { return w.blocking != 0; });
+    const uint32_t owner = blocker == windows.rend() ? 0 : blocker->id;
+    bool discard = false;
+    if (owner) {
+        discard = std::none_of(std::prev(blocker.base()), windows.end(), [&](const CcbTermWindow &w) {
+            return w.owner_id == owner && w.accepts_input &&
+                   ev.cell_x >= w.clip_x && ev.cell_x < w.clip_x + w.clip_w &&
+                   ev.cell_y >= w.clip_y && ev.cell_y < w.clip_y + w.clip_h;
+        });
+    }
+    if (ev.mouse_action >= CCB_MOUSE_LEFT_DOWN && ev.mouse_action <= CCB_MOUSE_RIGHT_UP) {
+        auto &press = press_owners[ev.mouse_action >= CCB_MOUSE_RIGHT_DOWN ? 1 : 0];
+        if (ev.mouse_action == CCB_MOUSE_LEFT_DOWN || ev.mouse_action == CCB_MOUSE_RIGHT_DOWN) {
+            press = {true, discard, owner};
+        } else {
+            // Negative coordinates cancel a held button (focus loss or capture transfer).
+            discard |= ev.cell_x < 0 || ev.cell_y < 0 ||
+                       (press.held && (press.rejected || press.owner != owner));
+            press = {};
+        }
+    }
+    return discard;
+}
 
 input_event convert_host_event(const ccb_bridge::HostEvent &ev) {
     input_event out;
@@ -195,8 +234,20 @@ input_event input_manager::get_input_event(const keyboard_mode /*preferred_keybo
             continue;
         }
 
+        if (ev.kind == ccb_bridge::HostEventKind::Mouse && discard_modal_mouse(ev, st.work_windows)) {
+            // Clear ImGui hover/press state without delivering a game action.
+            if (imclient && (ev.mouse_action == CCB_MOUSE_LEFT_UP ||
+                             ev.mouse_action == CCB_MOUSE_RIGHT_UP || ev.mouse_action == CCB_MOUSE_MOVE)) {
+                ev.cell_x = ev.cell_y = -1;
+                auto cancelled = convert_host_event(ev);
+                imclient->process_input(&cancelled);
+            }
+            continue;
+        }
         input_event rval = convert_host_event(ev);
-        if (imclient) {
+        // A curses dialog can sit above an ImGui parent. Feeding events to
+        // that parent would also activate its focused or hovered controls.
+        if (imclient && ccb_bridge::front_imgui_root()) {
             imclient->process_input(&rval);
         }
         previously_pressed_key = rval.get_first_input();

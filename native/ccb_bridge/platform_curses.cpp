@@ -1,4 +1,5 @@
 #include "bridge_state.hpp"
+#include "bridge_window_layout.hpp"
 
 #include "cached_options.h"
 #include "cata_imgui.h"
@@ -521,6 +522,9 @@ void catacurses::init_interface() {
     newscr = newwin(TERMY, TERMX, point::zero);
     st.resize_work_buffers(TERMX, TERMY);
     imclient = std::make_unique<cataimgui::client>();
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.WindowPadding = ImVec2(ccb_bridge::window_pad_x, ccb_bridge::window_pad_y);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0, 0, 0, 1);
     init_colors();
 }
 
