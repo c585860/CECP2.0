@@ -298,7 +298,15 @@ void BridgeState::publish_frame() {
         last_scene3d_sig = 0;
     }
 
+    // A modal can draw above the recipe picker while its parent keeps repainting.
+    auto preview = craft_preview_staging;
+    if (preview.valid) {
+        preview.valid = front_imgui_root() == preview.owner_window;
+    }
+    const bool preview_changed =
+        !craft_preview_matches( preview, published_preview );
     const bool term_changed =
+        preview_changed ||
         (published_term.cells.size() != work_cells.size()) ||
         (published_term.header.cols != hdr.cols) ||
         (published_term.header.rows != hdr.rows) ||
@@ -319,7 +327,6 @@ void BridgeState::publish_frame() {
     if (!term_changed && !captured_world && !captured_3d && !force_w && generation.load(std::memory_order_relaxed) > 0) {
         return;
     }
-
     const uint64_t next_gen = term_changed
         ? (generation.load(std::memory_order_relaxed) + 1)
         : generation.load(std::memory_order_relaxed);
@@ -334,6 +341,7 @@ void BridgeState::publish_frame() {
                 std::memcpy(published_term.cells.data(), work_cells.data(),
                             work_cells.size() * sizeof(CcbTermCell));
             }
+            published_preview = preview;
             generation.store(next_gen, std::memory_order_release);
         }
         if (captured_world) {

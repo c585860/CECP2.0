@@ -467,6 +467,41 @@ CCB_API int ccb_copy_terminal_frame(CcbTermHeader *out_header, CcbTermCell *out_
     return total;
 }
 
+CCB_API int ccb_copy_craft_preview_v1(uint64_t generation, CcbCraftPreview *out_preview,
+                                      char *names, int capacity) {
+    if (!out_preview) {
+        return 0;
+    }
+    auto &st = ccb_bridge::state();
+    std::lock_guard<std::mutex> lk(st.snap_mtx);
+    const ccb_bridge::CraftPreviewStaging &p = st.published_preview;
+    if (!p.valid || generation != st.published_term.header.generation) {
+        return 0;
+    }
+    const int variant_offset = static_cast<int>(p.item_id.size()) + 1;
+    const int needed = variant_offset + static_cast<int>(p.variant.size()) + 1;
+    if (!names || capacity < needed) {
+        return needed;
+    }
+    CcbCraftPreview out{};
+    out.frame_generation = st.published_term.header.generation;
+    out.x = p.x;
+    out.y = p.y;
+    out.w = p.w;
+    out.h = p.h;
+    out.clip_x = p.clip_x;
+    out.clip_y = p.clip_y;
+    out.clip_w = p.clip_w;
+    out.clip_h = p.clip_h;
+    out.fallback_cp = p.fallback_cp;
+    out.fallback_fg = p.fallback_fg;
+    out.variant_offset = variant_offset;
+    std::memcpy(names, p.item_id.c_str(), variant_offset);
+    std::memcpy(names + variant_offset, p.variant.c_str(), p.variant.size() + 1);
+    *out_preview = out;
+    return needed;
+}
+
 CCB_API int ccb_copy_world_snapshot(
     CcbWorldHeader *out_header,
     CcbWorldTile *out_tiles, int max_tiles,

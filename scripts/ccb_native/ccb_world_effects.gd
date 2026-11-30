@@ -1375,7 +1375,18 @@ func _draw_tile_effect(canvas: Control, kind: int, cp: int, sx: float, sy: float
 			var rad := tpx * (0.28 + 0.18 * pulse)
 			canvas.draw_arc(center, rad, 0.0, TAU, 20, Color(fg_col.r, fg_col.g, fg_col.b, 0.65 * (1.0 - pulse * 0.5)), 1.5, true)
 			if ui_font != null:
-				canvas.draw_string(ui_font, Vector2(sx + tpx * 0.28, sy + tpx * 0.76), "?", HORIZONTAL_ALIGNMENT_LEFT, -1.0, maxi(12, int(tpx * 0.60)), fg_col)
+				var font_size := maxi(1, roundi(tpx * 0.60))
+				var ts := TextServerManager.get_primary_interface()
+				for rid in ui_font.get_rids():
+					var glyph := ts.font_get_glyph_index(rid, font_size, cp, 0)
+					if glyph == 0:
+						continue
+					var size_key := Vector2i(font_size, 0)
+					var bounds := Rect2(ts.font_get_glyph_offset(rid, size_key, glyph),
+							ts.font_get_glyph_size(rid, size_key, glyph))
+					ts.font_draw_glyph(rid, canvas.get_canvas_item(), font_size,
+							(center - bounds.get_center()).round(), glyph, fg_col)
+					break
 
 
 static func _draw_corner_reticle(canvas: Control, r: Rect2, col: Color, w: float) -> void:

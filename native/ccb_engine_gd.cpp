@@ -44,6 +44,7 @@ struct BridgeFuncs {
     uint64_t (*ccb_get_audio_generation)(void) = nullptr;
     void (*ccb_set_world_capture_radius)(int, int) = nullptr;
     int (*ccb_copy_terminal_frame)(CcbTermHeader *, CcbTermCell *, int) = nullptr;
+    decltype(&ccb_copy_craft_preview_v1) copy_craft_preview = nullptr;
     int (*ccb_copy_world_snapshot)(
         CcbWorldHeader *, CcbWorldTile *, int, char *, int,
         CcbWorldCreature *, int, CcbWorldLight *, int,
@@ -134,6 +135,8 @@ bool ensure_bridge_loaded(std::string &err_out) {
     ok &= resolve_sym(mod, "ccb_get_audio_generation", g_bridge.ccb_get_audio_generation);
     ok &= resolve_sym(mod, "ccb_set_world_capture_radius", g_bridge.ccb_set_world_capture_radius);
     ok &= resolve_sym(mod, "ccb_copy_terminal_frame", g_bridge.ccb_copy_terminal_frame);
+    // Optional: an older ccb_bridge.dll simply has no crafting pixel preview.
+    resolve_sym(mod, "ccb_copy_craft_preview_v1", g_bridge.copy_craft_preview);
     ok &= resolve_sym(mod, "ccb_copy_world_snapshot", g_bridge.ccb_copy_world_snapshot);
     ok &= resolve_sym(mod, "ccb_copy_world_effects", g_bridge.ccb_copy_world_effects);
     ok &= resolve_sym(mod, "ccb_copy_world_vfx", g_bridge.ccb_copy_world_vfx);
@@ -320,6 +323,10 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
 
     term_buf_.resize(static_cast<size_t>(needed));
     const int copied = g_bridge.ccb_copy_terminal_frame(&hdr, term_buf_.data(), needed);
+    if (copied != static_cast<int64_t>(hdr.cols) * hdr.rows) {
+        res["valid"] = false;
+        return res;
+    }
 
     godot::PackedByteArray bytes;
     const int64_t byte_len = static_cast<int64_t>(copied) * static_cast<int64_t>(sizeof(CcbTermCell));
@@ -340,6 +347,30 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
     res["paused"] = hdr.paused != 0;
     res["want_text_input"] = hdr.want_text_input != 0;
     res["cells"] = bytes;
+
+    // Crafting result pixel preview: only accepted while it belongs to this frame.
+    if (g_bridge.copy_craft_preview) {
+        CcbCraftPreview pv{};
+        char local_names[256];
+        char *names = local_names;
+        std::vector<char> long_names;
+        int length = g_bridge.copy_craft_preview(hdr.generation, &pv, names, sizeof(local_names));
+        if (length > static_cast<int>(sizeof(local_names))) {
+            long_names.resize(length);
+            names = long_names.data();
+            length = g_bridge.copy_craft_preview(hdr.generation, &pv, names, length);
+        }
+        if (length > 0 && pv.frame_generation == hdr.generation) {
+            godot::Dictionary preview;
+            preview["rect"] = godot::Rect2i(pv.x, pv.y, pv.w, pv.h);
+            preview["clip"] = godot::Rect2i(pv.clip_x, pv.clip_y, pv.clip_w, pv.clip_h);
+            preview["item_id"] = godot::String::utf8(names);
+            preview["variant"] = godot::String::utf8(names + pv.variant_offset);
+            preview["fallback_cp"] = static_cast<int64_t>(pv.fallback_cp);
+            preview["fallback_fg"] = static_cast<int64_t>(pv.fallback_fg);
+            res["preview"] = preview;
+        }
+    }
     return res;
 }
 

@@ -11,6 +11,7 @@ signal return_to_launcher_requested()
 signal quit_requested()
 
 const TerminalOverlay = preload("res://scripts/ccb_native/ccb_terminal_overlay.gd")
+const CraftPreview = preload("res://scripts/ccb_native/ccb_craft_preview.gd")
 const GpuViewport = preload("res://scripts/ccb_native/ccb_gpu_viewport.gd")
 const Viewport3D = preload("res://scripts/ccb_native/ccb_viewport_3d.gd")
 const NativeMinimap = preload("res://scripts/ccb_native/ccb_native_minimap.gd")
@@ -105,6 +106,8 @@ var _orbit_rmb_down := false
 var _orbit_rmb_dragged := false
 var _orbit_rmb_start := Vector2.ZERO
 var _term_overlay: TerminalOverlay
+var _craft_preview: CraftPreview
+var _launcher_scale_size := Vector2i.ZERO
 var _minimap: NativeMinimap
 var _menu_credits_panel: PanelContainer
 var _combat_audio: CombatAudio
@@ -192,6 +195,11 @@ func build(font: Font) -> void:
 	_term_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_root.add_child(_term_overlay)
 	_term_overlay.configure_font(_terminal_font(), _cell_w, _cell_h, _text_size)
+
+	# Channel 2b: native crafting result pixel preview, drawn above the terminal cells.
+	_craft_preview = CraftPreview.new()
+	_craft_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_term_overlay.add_child(_craft_preview)
 
 	# Native CCB Main Menu Community Credits Footer (auto-shown ONLY on the opening Main Menu, zero overlap!)
 	_menu_credits_panel = PanelContainer.new()
@@ -444,6 +452,11 @@ func activate() -> bool:
 	if _combat_audio != null:
 		_combat_audio.setup(engine)
 
+	if _launcher_scale_size == Vector2i.ZERO:
+		_launcher_scale_size = get_window().content_scale_size
+	_sync_terminal_window()
+	if not get_window().size_changed.is_connected(_sync_terminal_window):
+		get_window().size_changed.connect(_sync_terminal_window)
 	_compute_grid_size()
 	var base_dir := resolve_ccb_root()
 	var user_dir := resolve_ccb_user_dir()
@@ -534,7 +547,10 @@ func _update_idle_fps_throttle(delta: float) -> void:
 
 func deactivate_to_launcher() -> void:
 	active = false
+	_restore_launcher_scale()
 	visible = false
+	if _craft_preview != null:
+		_craft_preview.clear_preview()
 	if not _fps_throttle_disabled:
 		Engine.max_fps = _base_max_fps
 	_clear_loading_image_cache()
@@ -690,10 +706,30 @@ func _notification(what: int) -> void:
 
 func shutdown_engine() -> void:
 	active = false
+	_restore_launcher_scale()
+	if _craft_preview != null:
+		_craft_preview.clear_preview()
 	if not _fps_throttle_disabled:
 		Engine.max_fps = _base_max_fps
 	if engine != null:
 		engine.shutdown()
+
+
+func _sync_terminal_window() -> void:
+	# A narrow physical window must be able to reach the native two-column picker.
+	var win := get_window()
+	var target := _launcher_scale_size.min(win.size)
+	if target.x > 0 and target.y > 0 and target != win.content_scale_size:
+		win.content_scale_size = target
+
+
+func _restore_launcher_scale() -> void:
+	var win := get_window()
+	if win.size_changed.is_connected(_sync_terminal_window):
+		win.size_changed.disconnect(_sync_terminal_window)
+	if _launcher_scale_size != Vector2i.ZERO:
+		win.content_scale_size = _launcher_scale_size
+		_launcher_scale_size = Vector2i.ZERO
 
 
 func _compute_grid_size() -> void:
@@ -927,6 +963,8 @@ func _process(delta: float) -> void:
 		term_frame = engine.poll_terminal_frame()
 		if bool(term_frame.get("valid", false)):
 			_term_overlay.update_frame(term_frame)
+			if _craft_preview != null:
+				_craft_preview.update_preview(term_frame.get("preview", {}), _use_tiles)
 			_want_text_input = bool(term_frame.get("want_text_input", false))
 			_ime_cursor = term_frame.get("cursor", Vector2i.ZERO)
 			_sync_ime_state()

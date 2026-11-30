@@ -1,4 +1,5 @@
 #include "bridge_state.hpp"
+#include "bridge_craft_preview.hpp"
 
 #include "cata_imgui.h"
 #include "cursesdef.h"
@@ -89,12 +90,27 @@ bool ImTui_ImplNcurses_NewFrame(std::vector<std::pair<int, ImTui::mouse_event>> 
         const int c = ev.first;
         // KEY_MOUSE defined as 0x199 in cata_imgui.cpp under HEADLESS
         if (c == 0x199) {
-            io.MousePos = ImVec2(static_cast<float>(ev.second.x), static_cast<float>(ev.second.y));
+            io.AddMousePosEvent(static_cast<float>(ev.second.x), static_cast<float>(ev.second.y));
             const unsigned long b = ev.second.bstate;
-            if (b & 0x0002) io.MouseDown[0] = true;
-            if (b & 0x0001) io.MouseDown[0] = false;
-            if (b & 0x0800) io.MouseDown[1] = true;
-            if (b & 0x0400) io.MouseDown[1] = false;
+            if (b & 0x0002) io.AddMouseButtonEvent(0, true);
+            if (b & 0x0001) io.AddMouseButtonEvent(0, false);
+            if (b & 0x0800) io.AddMouseButtonEvent(1, true);
+            if (b & 0x0400) io.AddMouseButtonEvent(1, false);
+            if (b & (BUTTON4_PRESSED | BUTTON5_PRESSED)) {
+                if (ccb_bridge::craft_preview_staging.owner_window != 0) {
+                    // A CCB detail dialog is a separate root, not an ImGui modal.
+                    // Keep a notch out of the picker beneath it, even at its edges.
+                    ImGuiWindow *hovered = nullptr;
+                    ImGui::FindHoveredWindowEx(ImVec2(ev.second.x, ev.second.y), false, &hovered, nullptr);
+                    if (!hovered || hovered->RootWindow->ID != ccb_bridge::front_imgui_root()) {
+                        continue;
+                    }
+                    // Mouse notches belong to the pane under this event. Touchpad
+                    // momentum locking could otherwise reuse the previous pane.
+                    GImGui->WheelingWindowReleaseTimer = 0.0f;
+                }
+                io.AddMouseWheelEvent(0.0f, (b & BUTTON4_PRESSED) ? 1.0f : -1.0f);
+            }
             had_input = true;
             continue;
         }
@@ -127,6 +143,18 @@ bool ImTui_ImplNcurses_ProcessEvent() {
 }
 
 namespace ccb_bridge {
+
+uint32_t front_imgui_root() {
+    if (GImGui) {
+        for (int i = GImGui->Windows.Size - 1; i >= 0; --i) {
+            const ImGuiWindow *win = GImGui->Windows[i];
+            if (win->Active && !win->Hidden && !win->Collapsed && !win->IsFallbackWindow) {
+                return win->RootWindow->ID;
+            }
+        }
+    }
+    return 0;
+}
 
 void composite_imtui_onto_work_buffer() {
     if (!ImGui::GetCurrentContext() || GImGui == nullptr) {

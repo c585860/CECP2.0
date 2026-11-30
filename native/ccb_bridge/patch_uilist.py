@@ -12,6 +12,14 @@ def replace_exact(src: str, old: str, new: str, label: str) -> str:
         raise RuntimeError(f"patch_uilist.py: failed to find anchor [{label}] in {src_path}")
     return src.replace(old, new, 1)
 
+# 0. Shared scope header: identifies the uilist instance whose query is running.
+text = replace_exact(
+    text,
+    '#include "uilist.h"\n',
+    '#include "uilist.h"\n\n#include "bridge_ui_scope.hpp"\n',
+    "include_ui_scope",
+)
+
 # 1. Fit menu_size to actual available content region whenever desired_bounds is set (fixes 4-row wishitem/wishmonster/wishmutate!)
 text = replace_exact(
     text,
@@ -156,6 +164,117 @@ text = replace_exact(
                           + window_padding_x + window_border );
     calculated_bounds.h = std::min( vp_size.y, calculated_menu_size.y + additional_height );""",
     "calc_data_bounds_scaling",
+)
+
+# 4. Main-menu inner padding: the tagged uilist grows by the card margins and keeps
+#    the title, tabs and list inset from the frame.
+text = replace_exact(
+    text,
+    """    const float item_double_spacing_y = s.ItemSpacing.y * 2.0;
+""",
+    """    const float item_double_spacing_y = s.ItemSpacing.y * 2.0;
+
+    // Scoped menus (Esc > main menu) draw a black card inside the window frame:
+    // two cells left/right and one line above the title and below the last row.
+    const bool bridge_padded_menu =
+        ccb_bridge::uilist_scope_matches( this, ccb_bridge::UiScopeKind::MainMenu );
+    const float bridge_pad_x = bridge_padded_menu
+        ? ccb_bridge::main_menu_extra_x( calc_size( "X" ).x, s.WindowPadding.x )
+        : 0.0f;
+    const float bridge_pad_y = bridge_padded_menu
+        ? static_cast<float>( ccb_bridge::UI_SCOPE_LINE_PADDING ) * ImGui::GetTextLineHeight()
+        : 0.0f;
+""",
+    "calc_data_scope_metrics",
+)
+
+text = replace_exact(
+    text,
+    """    float additional_height = title_size.y + text_size.y + desc_size.y + tabs_size.y +
+                              window_border + frame_padding_y;""",
+    """    float additional_height = title_size.y + text_size.y + desc_size.y + tabs_size.y +
+                              window_border + frame_padding_y + 2.0f * bridge_pad_y;""",
+    "calc_data_additional_height",
+)
+
+text = replace_exact(
+    text,
+    """    const float max_menu_x = std::max( 16.0f, max_avail_width - extra_space_left - extra_space_right - 2.0f );
+    if( calculated_menu_size.x > max_menu_x ) {
+        calculated_menu_size.x = max_menu_x;
+        calculated_label_width = std::max( 8.0f, max_menu_x - calculated_hotkey_width - calculated_secondary_width - padding * 3.0f );
+    }
+
+    float longest_line_width = std::min( max_menu_x, std::max( { title_size.x, text_size.x,
+                                           calculated_menu_size.x, desc_size.x } ) );
+    calculated_bounds.w = std::min( vp_size.x, extra_space_left + extra_space_right + longest_line_width
+                          + window_padding_x + window_border );
+    calculated_bounds.h = std::min( vp_size.y, calculated_menu_size.y + additional_height );""",
+    """    const float max_menu_x = std::max( 16.0f,
+                                       max_avail_width - extra_space_left - extra_space_right -
+                                       2.0f - 2.0f * bridge_pad_x );
+    if( calculated_menu_size.x > max_menu_x ) {
+        calculated_menu_size.x = max_menu_x;
+        calculated_label_width = std::max( 8.0f, max_menu_x - calculated_hotkey_width - calculated_secondary_width - padding * 3.0f );
+    }
+
+    float longest_line_width = std::min( max_menu_x, std::max( { title_size.x, text_size.x,
+                                           calculated_menu_size.x, desc_size.x } ) );
+    calculated_bounds.w = std::min( vp_size.x, extra_space_left + extra_space_right + longest_line_width
+                          + window_padding_x + window_border + 2.0f * bridge_pad_x );
+    calculated_bounds.h = std::min( vp_size.y, calculated_menu_size.y + additional_height );""",
+    "calc_data_bounds_with_padding",
+)
+
+text = replace_exact(
+    text,
+    """void uilist_impl::draw_controls()
+{
+#if defined(TILES)""",
+    """void uilist_impl::draw_controls()
+{
+    const bool bridge_padded_menu =
+        ccb_bridge::uilist_scope_matches( &parent, ccb_bridge::UiScopeKind::MainMenu );
+    const float bridge_pad_x = ccb_bridge::main_menu_extra_x(
+                                   ImGui::CalcTextSize( "X" ).x, ImGui::GetStyle().WindowPadding.x );
+    if( bridge_padded_menu ) {
+        ImGui::Indent( bridge_pad_x );
+        ImGui::Dummy( ImVec2( 0.0f, static_cast<float>( ccb_bridge::UI_SCOPE_LINE_PADDING ) *
+                              ImGui::GetTextLineHeight() ) );
+    }
+#if defined(TILES)""",
+    "draw_controls_scope_inset",
+)
+
+text = replace_exact(
+    text,
+    """    if( parent.desc_enabled ) {
+        ImGui::Separator();
+        std::string description;
+        if( !parent.footer_text.empty() ) {
+            description = parent.footer_text;
+        } else {
+            description = parent.entries[parent.previewing].desc;
+        }
+        cataimgui::draw_colored_text( description );
+    }
+}""",
+    """    if( parent.desc_enabled ) {
+        ImGui::Separator();
+        std::string description;
+        if( !parent.footer_text.empty() ) {
+            description = parent.footer_text;
+        } else {
+            description = parent.entries[parent.previewing].desc;
+        }
+        cataimgui::draw_colored_text( description );
+    }
+
+    if( bridge_padded_menu ) {
+        ImGui::Unindent( bridge_pad_x );
+    }
+}""",
+    "draw_controls_scope_unindent",
 )
 
 dst_path.parent.mkdir(parents=True, exist_ok=True)
