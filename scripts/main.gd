@@ -55,7 +55,6 @@ var main_menu: Control
 var ccb_native_host: CcbNativeHost
 var in_main_menu := true
 var _legacy_initialized := false
-var _ui_font: Font = null
 var ccb_inv_tab := "bag"
 var ccb_inv_sel := 0
 var ccb_pickup_sel: Dictionary = {}
@@ -86,6 +85,8 @@ var pending_site := NONE
 var pending_action := ""
 var overlay_backdrop: ColorRect
 var overlay: PanelContainer
+var _overlay_focus_owner: Control
+var _overlay_focus_behavior := Control.FOCUS_BEHAVIOR_INHERITED
 var overlay_hotkeys: Dictionary = {}
 var opened := ""
 var look_at := NONE
@@ -109,22 +110,7 @@ func _ready() -> void:
 			var icon_img := Image.new()
 			if icon_img.load_png_from_buffer(icon_bytes) == OK:
 				DisplayServer.set_icon(icon_img)
-	var ui_font: Font = null
-	if ResourceLoader.exists("res://art/fonts/unifont.ttf"):
-		var ff := FontFile.new()
-		if ff.load_dynamic_font("res://art/fonts/unifont.ttf") == OK:
-			ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-			ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-			ff.hinting = TextServer.HINTING_NORMAL
-			ui_font = ff
-	if ui_font == null:
-		var fallback := SystemFont.new()
-		fallback.font_names = PackedStringArray(["Unifont", "Consolas", "Microsoft YaHei UI", "Noto Sans CJK SC", "monospace"])
-		fallback.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		fallback.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-		fallback.hinting = TextServer.HINTING_NORMAL
-		ui_font = fallback
-	_ui_font = ui_font
+	var ui_font := CCBVTheme.interface_font()
 	theme = Theme.new()
 	theme.default_font = ui_font
 	theme.default_font_size = 14
@@ -439,12 +425,13 @@ func _build_ui() -> void:
 
 	# Floating pure-vanilla CCB Look-Around Inspector Box ('x' / ';')
 	ccb_look_panel = PanelContainer.new()
-	ccb_look_panel.add_theme_stylebox_override("panel", CCBVTheme.box(CCBVTheme.BG_BLACK, CCBVTheme.BORDER_BRIGHT, 10, 8, 1))
+	ccb_look_panel.add_theme_stylebox_override("panel", CCBVTheme.window_box(size))
 	ccb_look_panel.position = Vector2(12, 12)
 	ccb_look_panel.custom_minimum_size = Vector2(360, 0)
 	ccb_look_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ccb_look_panel.visible = false
 	add_child(ccb_look_panel)
+	resized.connect(_resize_ccb_windows)
 	ccb_look_lbl = CCBVTheme.mk_lbl(ccb_look_panel, "", 12, CCBVTheme.C_WHITE, true)
 	ccb_look_lbl.custom_minimum_size.x = 340
 
@@ -711,6 +698,10 @@ func _open_actions(cell: Vector2i) -> void:
 	for action: String in actions:
 		action_menu.add_item(actions[action], action_ids.size())
 		action_ids.append(action)
+	if world.is_cataclysm_pack():
+		action_menu.add_theme_stylebox_override("panel", CCBVTheme.short_menu_box(size))
+	else:
+		CCB.style_popup(action_menu)
 	action_menu.reset_size()
 	action_menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
 
@@ -897,9 +888,15 @@ func _close_overlay() -> void:
 		overlay_backdrop.queue_free()
 		overlay_backdrop = null
 	if overlay != null:
-		remove_child(overlay)
+		var restore_focus := overlay.focus_behavior_recursive == Control.FOCUS_BEHAVIOR_ENABLED
+		overlay.get_parent().remove_child(overlay)
 		overlay.queue_free()
 		overlay = null
+		if restore_focus:
+			focus_behavior_recursive = _overlay_focus_behavior
+			if is_instance_valid(_overlay_focus_owner) and _overlay_focus_owner.is_visible_in_tree():
+				_overlay_focus_owner.grab_focus()
+			_overlay_focus_owner = null
 	opened = ""
 	atlas = null
 
@@ -907,6 +904,16 @@ func _close_overlay() -> void:
 func _reopen_overlay(kind: String, item_target := NONE) -> void:
 	_close_overlay()
 	_show_overlay(kind, item_target)
+
+
+func _resize_ccb_windows() -> void:
+	ccb_look_panel.add_theme_stylebox_override("panel", CCBVTheme.window_box(size))
+	if overlay != null and world.is_cataclysm_pack():
+		if opened == "help":
+			overlay.add_theme_stylebox_override("panel", CCBVTheme.short_menu_box(size))
+			overlay.custom_minimum_size.x = clampf(size.x - 8, 1, 760)
+		else:
+			overlay.add_theme_stylebox_override("panel", CCBVTheme.window_box(size))
 
 
 func _show_overlay(kind: String, item_target := NONE) -> void:
@@ -919,16 +926,23 @@ func _show_overlay(kind: String, item_target := NONE) -> void:
 	_refresh()
 	opened = kind
 	overlay_hotkeys.clear()
+	var is_ccb: bool = world.is_cataclysm_pack()
+	var compact_help := is_ccb and kind == "help"
 	overlay_backdrop = ColorRect.new()
-	overlay_backdrop.color = Color(0.0, 0.0, 0.0, 0.65 if kind != "map" else 0.85)
+	overlay_backdrop.color = CCBVTheme.MODAL_SHADE if is_ccb else Color(0.0, 0.0, 0.0, 0.65 if kind != "map" else 0.85)
 	add_child(overlay_backdrop)
 	overlay_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	overlay = PanelContainer.new()
-	add_child(overlay)
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var is_ccb: bool = world.is_cataclysm_pack()
-	if kind == "map":
+	if not compact_help:
+		add_child(overlay)
+	if compact_help:
+		var center := CenterContainer.new()
+		overlay_backdrop.add_child(center)
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.add_child(overlay)
+	elif kind == "map":
+		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		overlay.offset_left = 10
 		overlay.offset_right = -10
 		overlay.offset_top = 10
@@ -955,10 +969,15 @@ func _show_overlay(kind: String, item_target := NONE) -> void:
 		overlay.offset_bottom = 0
 
 	if is_ccb:
-		overlay.add_theme_stylebox_override("panel", CCBVTheme.box(CCBVTheme.BG_BLACK, CCBVTheme.BORDER_BRIGHT, 10, 8, 1))
+		_overlay_focus_owner = get_viewport().gui_get_focus_owner()
+		_overlay_focus_behavior = focus_behavior_recursive
+		overlay.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+		focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		_resize_ccb_windows()
 	else:
 		overlay.add_theme_stylebox_override("panel", CCB.box(CCB.BG_PANEL, CCB.BORDER_BRIGHT, 12, 10, 1))
-	var contents := _column(overlay, 6 if is_ccb else 8)
+	var gap := 4 if compact_help else (6 if is_ccb else 8)
+	var contents := _column(overlay, gap)
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 8)
 	contents.add_child(heading)
@@ -997,6 +1016,8 @@ func _show_overlay(kind: String, item_target := NONE) -> void:
 		"help": "大灾变 CCB 原版按键帮助 [?]" if is_ccb else "CCB 键位帮助 [? / 0]",
 	}
 	var title := _label(heading, titles.get(kind, kind), 15 if is_ccb else 16, CCBVTheme.C_YELLOW if is_ccb else CCB.C_YELLOW)
+	if is_ccb:
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var close := _button(heading, "[Esc] 关闭", _close_overlay)
@@ -1005,6 +1026,8 @@ func _show_overlay(kind: String, item_target := NONE) -> void:
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close.custom_minimum_size = Vector2(88, 24 if is_ccb else 26)
 	contents.add_child(CCBVTheme.divider() if is_ccb else CCB.divider())
+	if is_ccb:
+		contents = CCBVTheme.add_window_body(self, overlay, contents, 6, compact_help)
 
 	match kind:
 		"map":

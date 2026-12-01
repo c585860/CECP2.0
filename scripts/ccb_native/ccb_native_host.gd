@@ -11,6 +11,8 @@ signal return_to_launcher_requested()
 signal quit_requested()
 
 const TerminalOverlay = preload("res://scripts/ccb_native/ccb_terminal_overlay.gd")
+const HostToolbar = preload("res://scripts/ccb_native/ccb_host_toolbar.gd")
+const WindowTheme = preload("res://scripts/ccb_vanilla_theme.gd")
 const CraftPreview = preload("res://scripts/ccb_native/ccb_craft_preview.gd")
 const GpuViewport = preload("res://scripts/ccb_native/ccb_gpu_viewport.gd")
 const Viewport3D = preload("res://scripts/ccb_native/ccb_viewport_3d.gd")
@@ -23,15 +25,12 @@ const Tiles = preload("res://scripts/undead_tiles.gd")
 # that divides the cell width exactly, so a 125% Windows scale needs no manual
 # multiplication into the logical metrics.
 # Default (640x480 usable, 80x24) and compact (560x384 usable) below it.
-const CELL_W_DEFAULT := 8
-const CELL_H_DEFAULT := 20
+const CELL_W_DEFAULT := WindowTheme.DEFAULT_CELL.x
+const CELL_H_DEFAULT := WindowTheme.DEFAULT_CELL.y
 const TEXT_SIZE_DEFAULT := 16
-const CELL_W_COMPACT := 7
-const CELL_H_COMPACT := 16
 const TEXT_SIZE_COMPACT := 14
-const TIER_DEFAULT_MIN := Vector2i(640, 480)
-const TERM_FONT_PATH := "res://art/fonts/SarasaFixedSC-Regular.ttf"
-const TOP_BAR_H := 26
+const LOADING_FONT_SIZE := 16
+const TOP_BAR_H := HostToolbar.HEIGHT
 
 # CCB special key constants (must match ccb_bridge_api.h / CCB input.h)
 const CCB_KEY_ESCAPE := 27
@@ -83,9 +82,10 @@ var _last_tileset_key := ""
 var _looks_like_loaded := false
 var _last_hover_cell := Vector2i(-1, -1)
 var _last_hover_ms := 0
+var _key_press_owners: Dictionary[Key, int] = {}
+var _mouse_press_owners: Dictionary[MouseButton, int] = {}
 var _terrain_unoccluded := false
 var _ui_font: Font
-var _term_font: Font
 var _want_text_input := false
 var _manual_ime := false
 var _ime_active := false
@@ -97,7 +97,7 @@ var _loading_img_path := ""
 var _loading_img_cache: Dictionary = {}
 
 var _bg: ColorRect
-var _top_bar_panel: PanelContainer
+var _top_bar_panel: HostToolbar
 var _canvas_root: Control
 var _gpu_view: GpuViewport
 var _view_3d: Viewport3D
@@ -116,45 +116,16 @@ var _loading_tex_rect: TextureRect
 var _loading_tip_lbl: Label
 var _loading_prog_bar: Control
 var _loading_lbl: Label
-var _host_bar: HBoxContainer
-var _mode3d_btn: Button
-var _same_lvl_btn: Button
-var _dither_btn: Button
+var _mode3d_btn: HostToolbar.ActionButton
+var _same_lvl_btn: HostToolbar.ActionButton
+var _dither_btn: HostToolbar.ActionButton
 var _reset_cam_btn: Button
-var _sfx_btn: Button
-var _ime_btn: Button
-var _minimap_btn: Button
-var _launcher_btn: Button
-
-
-func _load_terminal_font() -> void:
-	_term_font = null
-	if not ResourceLoader.exists(TERM_FONT_PATH):
-		push_warning("CCB 终端字体缺失：%s，整层改用传入字体。" % TERM_FONT_PATH)
-		return
-	var ff := FontFile.new()
-	var err := ff.load_dynamic_font(TERM_FONT_PATH)
-	if err != OK:
-		push_warning("CCB 终端字体加载失败：%s（错误码 %d），整层改用传入字体。" % [TERM_FONT_PATH, err])
-		return
-	ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-	ff.hinting = TextServer.HINTING_NORMAL
-	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	# Keep the passed-in font for glyphs the terminal font does not cover.
-	if _ui_font != null and _ui_font != ff:
-		ff.fallbacks = [_ui_font]
-	_term_font = ff
-
-
-func _terminal_font() -> Font:
-	return _term_font if _term_font != null else _ui_font
+var _sfx_btn: HostToolbar.ActionButton
+var _ime_btn: HostToolbar.ActionButton
 
 
 func build(font: Font) -> void:
 	_ui_font = font
-	# The terminal keeps its own font instance; the toolbar and the map text entry
-	# points keep using the passed-in font.
-	_load_terminal_font()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	focus_mode = Control.FOCUS_ALL
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -194,7 +165,7 @@ func build(font: Font) -> void:
 	_term_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_term_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_root.add_child(_term_overlay)
-	_term_overlay.configure_font(_terminal_font(), _cell_w, _cell_h, _text_size)
+	_term_overlay.configure_font(WindowTheme.interface_font(), _cell_w, _cell_h, _text_size)
 
 	# Channel 2b: native crafting result pixel preview, drawn above the terminal cells.
 	_craft_preview = CraftPreview.new()
@@ -246,35 +217,32 @@ func build(font: Font) -> void:
 	_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_root.add_child(_loading_overlay)
 
-	var load_vbox := VBoxContainer.new()
-	load_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	load_vbox.add_theme_constant_override("separation", 0)
-	_loading_overlay.add_child(load_vbox)
+	var load_margin := MarginContainer.new()
+	_loading_overlay.add_child(load_margin)
+	load_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	WindowTheme.set_window_margins(load_margin, _loading_overlay.size)
+	_loading_overlay.resized.connect(func(): WindowTheme.set_window_margins(load_margin, _loading_overlay.size))
 
-	var art_margin := MarginContainer.new()
-	art_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art_margin.add_theme_constant_override("margin_left", 24)
-	art_margin.add_theme_constant_override("margin_right", 24)
-	art_margin.add_theme_constant_override("margin_top", 16)
-	art_margin.add_theme_constant_override("margin_bottom", 12)
-	load_vbox.add_child(art_margin)
+	var load_vbox := VBoxContainer.new()
+	load_vbox.add_theme_constant_override("separation", 8)
+	load_margin.add_child(load_vbox)
 
 	_loading_tex_rect = TextureRect.new()
 	_loading_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_loading_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_loading_tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_loading_tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art_margin.add_child(_loading_tex_rect)
+	load_vbox.add_child(_loading_tex_rect)
 
 	var bottom_panel := PanelContainer.new()
 	var bsb := StyleBoxFlat.new()
 	bsb.bg_color = Color(0.04, 0.05, 0.07, 0.94)
 	bsb.border_color = Color(0.22, 0.34, 0.44, 0.75)
 	bsb.border_width_top = 1
-	bsb.content_margin_left = 28
-	bsb.content_margin_right = 28
-	bsb.content_margin_top = 12
-	bsb.content_margin_bottom = 14
+	bsb.content_margin_left = 0
+	bsb.content_margin_right = 0
+	bsb.content_margin_top = 8
+	bsb.content_margin_bottom = 0
 	bottom_panel.add_theme_stylebox_override("panel", bsb)
 	load_vbox.add_child(bottom_panel)
 
@@ -286,7 +254,7 @@ func build(font: Font) -> void:
 	_loading_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_loading_tip_lbl.text = ""
-	_loading_tip_lbl.add_theme_font_size_override("font_size", 14)
+	_loading_tip_lbl.add_theme_font_size_override("font_size", LOADING_FONT_SIZE)
 	_loading_tip_lbl.add_theme_color_override("font_color", Color(0.45, 0.90, 0.98))
 	hud_vbox.add_child(_loading_tip_lbl)
 
@@ -298,8 +266,9 @@ func build(font: Font) -> void:
 
 	_loading_lbl = Label.new()
 	_loading_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_loading_lbl.text = "正在启动《大灾变：净水炸弹》原生 C++ 核心引擎..."
-	_loading_lbl.add_theme_font_size_override("font_size", 13)
+	_loading_lbl.add_theme_font_size_override("font_size", LOADING_FONT_SIZE)
 	_loading_lbl.add_theme_color_override("font_color", Color(0.90, 0.93, 0.98))
 	hud_vbox.add_child(_loading_lbl)
 
@@ -308,100 +277,39 @@ func build(font: Font) -> void:
 
 
 func _build_host_toolbar() -> void:
-	_top_bar_panel = PanelContainer.new()
-	_top_bar_panel.anchor_left = 0.0
-	_top_bar_panel.anchor_right = 1.0
-	_top_bar_panel.anchor_top = 0.0
-	_top_bar_panel.anchor_bottom = 0.0
-	_top_bar_panel.offset_bottom = TOP_BAR_H
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.04, 0.05, 1.0)
-	sb.border_color = Color(0.24, 0.24, 0.28, 1.0)
-	sb.border_width_bottom = 1
-	sb.set_content_margin_all(2)
-	_top_bar_panel.add_theme_stylebox_override("panel", sb)
+	_top_bar_panel = HostToolbar.new()
 	add_child(_top_bar_panel)
+	_mode3d_btn = _top_bar_panel.add_action("视角: 2D", toggle_render_3d, "F7")
+	_same_lvl_btn = _top_bar_panel.add_action("同层: 关", toggle_3d_same_level)
+	_dither_btn = _top_bar_panel.add_action("透视: 开", toggle_3d_cursor_dither)
+	_reset_cam_btn = _top_bar_panel.add_action("重置视角", _reset_camera)
+	for button: Button in [_same_lvl_btn, _dither_btn, _reset_cam_btn]:
+		button.hide()
+	_sfx_btn = _top_bar_panel.add_action("枪械: 开", _toggle_gun_audio)
+	_ime_btn = _top_bar_panel.add_action("输入法: 自动", _toggle_ime, "F8")
+	_top_bar_panel.add_action("小地图", _toggle_minimap, "F9")
+	_top_bar_panel.add_action("切换核心包", deactivate_to_launcher, "F12")
 
-	_host_bar = HBoxContainer.new()
-	_host_bar.add_theme_constant_override("separation", 6)
-	_top_bar_panel.add_child(_host_bar)
 
-	var top_spacer := Control.new()
-	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_host_bar.add_child(top_spacer)
+func _reset_camera() -> void:
+	if _view_3d != null:
+		_view_3d.reset_camera()
 
-	_mode3d_btn = Button.new()
-	_mode3d_btn.text = "视角: 2D (F7)"
-	_mode3d_btn.focus_mode = Control.FOCUS_NONE
-	_mode3d_btn.add_theme_font_size_override("font_size", 11)
-	_mode3d_btn.pressed.connect(func():
-		toggle_render_3d())
-	_host_bar.add_child(_mode3d_btn)
 
-	_same_lvl_btn = Button.new()
-	_same_lvl_btn.text = "同层: 关"
-	_same_lvl_btn.visible = false
-	_same_lvl_btn.focus_mode = Control.FOCUS_NONE
-	_same_lvl_btn.add_theme_font_size_override("font_size", 11)
-	_same_lvl_btn.pressed.connect(func():
-		toggle_3d_same_level())
-	_host_bar.add_child(_same_lvl_btn)
+func _toggle_gun_audio() -> void:
+	if _combat_audio != null:
+		var muted := _combat_audio.toggle_mute()
+		_sfx_btn.set_caption("枪械: 静音" if muted else "枪械: 开")
 
-	_dither_btn = Button.new()
-	_dither_btn.text = "透视: 开"
-	_dither_btn.visible = false
-	_dither_btn.focus_mode = Control.FOCUS_NONE
-	_dither_btn.add_theme_font_size_override("font_size", 11)
-	_dither_btn.pressed.connect(func():
-		toggle_3d_cursor_dither())
-	_host_bar.add_child(_dither_btn)
 
-	_reset_cam_btn = Button.new()
-	_reset_cam_btn.text = "重置视角"
-	_reset_cam_btn.visible = false
-	_reset_cam_btn.focus_mode = Control.FOCUS_NONE
-	_reset_cam_btn.add_theme_font_size_override("font_size", 11)
-	_reset_cam_btn.pressed.connect(func():
-		if _view_3d != null:
-			_view_3d.reset_camera())
-	_host_bar.add_child(_reset_cam_btn)
+func _toggle_ime() -> void:
+	_manual_ime = not _manual_ime
+	_sync_ime_state()
 
-	_sfx_btn = Button.new()
-	_sfx_btn.text = "枪械: 开"
-	_sfx_btn.focus_mode = Control.FOCUS_NONE
-	_sfx_btn.add_theme_font_size_override("font_size", 11)
-	_sfx_btn.pressed.connect(func():
-		if _combat_audio != null:
-			var m := _combat_audio.toggle_mute()
-			_sfx_btn.text = "枪械: 静音" if m else "枪械: 开")
-	_host_bar.add_child(_sfx_btn)
 
-	_ime_btn = Button.new()
-	_ime_btn.text = "输入法: 自动 (F8)"
-	_ime_btn.focus_mode = Control.FOCUS_NONE
-	_ime_btn.add_theme_font_size_override("font_size", 11)
-	_ime_btn.pressed.connect(func():
-		_manual_ime = not _manual_ime
-		_sync_ime_state())
-	_host_bar.add_child(_ime_btn)
-
-	_minimap_btn = Button.new()
-	_minimap_btn.text = "小地图 (F9)"
-	_minimap_btn.focus_mode = Control.FOCUS_NONE
-	_minimap_btn.add_theme_font_size_override("font_size", 11)
-	_minimap_btn.pressed.connect(func():
-		_minimap.toggle_enabled()
-		_last_gen = -1)
-	_host_bar.add_child(_minimap_btn)
-
-	_launcher_btn = Button.new()
-	_launcher_btn.text = "切换核心包 (F12)"
-	_launcher_btn.focus_mode = Control.FOCUS_NONE
-	_launcher_btn.add_theme_font_size_override("font_size", 11)
-	_launcher_btn.pressed.connect(func():
-		deactivate_to_launcher())
-	_host_bar.add_child(_launcher_btn)
+func _toggle_minimap() -> void:
+	_minimap.toggle_enabled()
+	_last_gen = -1
 
 
 static func _find_portable_release_root() -> String:
@@ -546,6 +454,7 @@ func _update_idle_fps_throttle(delta: float) -> void:
 
 
 func deactivate_to_launcher() -> void:
+	_cancel_held_input()
 	active = false
 	_restore_launcher_scale()
 	visible = false
@@ -657,7 +566,7 @@ func _update_loading_screen(delta: float) -> bool:
 
 
 func _sync_ime_state() -> void:
-	var want := active and visible and (_want_text_input or _manual_ime)
+	var want := active and visible and _window_focused and (_want_text_input or (_manual_ime and not _term_overlay.modal_rect.has_area()))
 	var win := get_window()
 	var win_id := win.get_window_id() if win != null else DisplayServer.MAIN_WINDOW_ID
 	if want != _ime_active:
@@ -678,17 +587,13 @@ func _sync_ime_state() -> void:
 		var ime_px := Vector2i(int(round(ox + lx * sc.x)), int(round(oy + ly * sc.y)))
 		DisplayServer.window_set_ime_position(ime_px, win_id)
 	if _ime_btn != null:
-		if _manual_ime:
-			_ime_btn.text = "输入法: 中文常开 (F8)"
-		elif _want_text_input:
-			_ime_btn.text = "输入法: 中文激活 (F8)"
-		else:
-			_ime_btn.text = "输入法: 自动 (F8)"
+		var mode := "中文常开" if _manual_ime else ("中文激活" if _want_text_input else "自动")
+		_ime_btn.set_caption("输入法: %s" % mode)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_OS_IME_UPDATE:
-		if not active or not visible or engine == null or not engine.is_running():
+		if not _ime_active or not active or not visible or engine == null or not engine.is_running():
 			return
 		var preedit := DisplayServer.ime_get_text()
 		if _term_overlay != null:
@@ -697,11 +602,30 @@ func _notification(what: int) -> void:
 			engine.send_ime_edit(preedit)
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
 		_window_focused = true
+		if active:
+			_sync_ime_state()
 		_note_activity()
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_window_focused = false
-		if _term_overlay != null:
-			_term_overlay.set_ime_preedit("")
+		_cancel_held_input()
+		if active:
+			_sync_ime_state()
+
+
+func _cancel_held_input() -> void:
+	if engine != null and engine.is_running():
+		for button in _mouse_press_owners:
+			if _mouse_press_owners[button] >= 0 and not (button == MOUSE_BUTTON_RIGHT and _orbit_rmb_down):
+				engine.send_mouse(2 if button == MOUSE_BUTTON_LEFT else 4, -1, -1, 0)
+	_key_press_owners.clear()
+	_mouse_press_owners.clear()
+	_last_hover_cell = Vector2i(-1, -1)
+	if _term_overlay != null:
+		_term_overlay.set_ime_preedit("")
+	if _orbit_rmb_down and _view_3d != null:
+		_view_3d.set_orbit_dragging(false)
+	_orbit_rmb_down = false
+	_orbit_rmb_dragged = false
 
 
 func shutdown_engine() -> void:
@@ -740,19 +664,16 @@ func _compute_grid_size() -> void:
 		# A transient empty layout keeps the current metrics until a real one arrives.
 		return
 	# Pick the tier from the real usable area first, then divide into whole cells.
-	var target_size := TEXT_SIZE_DEFAULT
-	var target_cw := CELL_W_DEFAULT
-	var target_ch := CELL_H_DEFAULT
-	if vw < TIER_DEFAULT_MIN.x or vh < TIER_DEFAULT_MIN.y:
-		target_size = TEXT_SIZE_COMPACT
-		target_cw = CELL_W_COMPACT
-		target_ch = CELL_H_COMPACT
+	var cell := WindowTheme.cell_size_for_area(Vector2(vw, vh))
+	var target_size := TEXT_SIZE_COMPACT if cell == WindowTheme.COMPACT_CELL else TEXT_SIZE_DEFAULT
+	var target_cw := cell.x
+	var target_ch := cell.y
 	if target_cw != _cell_w or target_ch != _cell_h or target_size != _text_size:
 		_cell_w = target_cw
 		_cell_h = target_ch
 		_text_size = target_size
 		if _term_overlay != null:
-			_term_overlay.configure_font(_terminal_font(), _cell_w, _cell_h, _text_size)
+			_term_overlay.configure_font(WindowTheme.interface_font(), _cell_w, _cell_h, _text_size)
 	# The native side needs at least 80x24; below the compact tier's minimum the
 	# host keeps its existing window scaling strategy.
 	@warning_ignore("integer_division")
@@ -800,7 +721,7 @@ func set_render_3d_enabled(enabled: bool) -> void:
 		if not _render_3d:
 			_view_3d.release_idle_resources()
 	if _mode3d_btn != null:
-		_mode3d_btn.text = "视角: 3D (F7)" if _render_3d else "视角: 2D (F7)"
+		_mode3d_btn.set_caption("视角: 3D" if _render_3d else "视角: 2D")
 	if _same_lvl_btn != null:
 		_same_lvl_btn.visible = _render_3d
 	if _dither_btn != null:
@@ -826,7 +747,7 @@ func toggle_3d_same_level() -> void:
 	var next := not _view_3d.same_level_only
 	_view_3d.set_same_level_only(next)
 	if _same_lvl_btn != null:
-		_same_lvl_btn.text = "同层: 开" if next else "同层: 关"
+		_same_lvl_btn.set_caption("同层: 开" if next else "同层: 关")
 	if engine != null and engine.has_method("set_render3d_mode"):
 		engine.set_render3d_mode(_render_3d, next)
 	_last_gen = -1
@@ -838,7 +759,7 @@ func toggle_3d_cursor_dither() -> void:
 	var next := not _view_3d.cursor_dither_enabled
 	_view_3d.set_cursor_dither(next)
 	if _dither_btn != null:
-		_dither_btn.text = "透视: 开" if next else "透视: 关"
+		_dither_btn.set_caption("透视: 开" if next else "透视: 关")
 
 
 func _sync_native_tileset_option() -> void:
@@ -915,7 +836,7 @@ func _process(delta: float) -> void:
 	# Input comes from CCB's active map context, independent of menu cutouts and IME focus heuristics.
 	if engine.has_method("take_map_zoom_steps"):
 		var map_zoom_steps := int(engine.take_map_zoom_steps())
-		if map_zoom_steps != 0 and _use_tiles and _has_terrain:
+		if map_zoom_steps != 0 and _use_tiles and _has_terrain and not _term_overlay.modal_rect.has_area():
 			_note_activity()
 			if _render_3d and _view_3d != null:
 				_view_3d.cycle_map_zoom(map_zoom_steps)
@@ -956,13 +877,22 @@ func _process(delta: float) -> void:
 	_note_activity()
 	var term_frame: Dictionary = {}
 	if term_changed:
-		_last_gen = gen
 		term_polls += 1
 		# Sync native CCB Options -> Graphics -> Tileset (live hot-reload whenever user changes it in CCB Settings!)
 		_sync_native_tileset_option()
 		term_frame = engine.poll_terminal_frame()
 		if bool(term_frame.get("valid", false)):
+			_last_gen = int(term_frame.get("generation", gen))
+			var old_owner := _term_overlay.modal_owner
 			_term_overlay.update_frame(term_frame)
+			var blocking := _term_overlay.modal_rect.has_area()
+			if old_owner != _term_overlay.modal_owner:
+				_last_hover_cell = Vector2i(-1, -1)
+				_term_overlay.set_ime_preedit("")
+				if _orbit_rmb_down and _view_3d != null:
+					_view_3d.set_orbit_dragging(false)
+					_orbit_rmb_down = false
+					_orbit_rmb_dragged = false
 			if _craft_preview != null:
 				_craft_preview.update_preview(term_frame.get("preview", {}), _use_tiles)
 			_want_text_input = bool(term_frame.get("want_text_input", false))
@@ -977,9 +907,9 @@ func _process(delta: float) -> void:
 				if _has_terrain:
 					_world_view_dirty = true
 			if _menu_credits_panel != null:
-				var on_main_menu := (not bool(term_frame.get("in_game", false))) and (not _has_terrain) and _is_opening_main_menu(term_frame)
+				var on_main_menu := not blocking and (not bool(term_frame.get("in_game", false))) and (not _has_terrain) and _is_opening_main_menu(term_frame)
 				_menu_credits_panel.visible = on_main_menu
-			if _has_terrain and _use_tiles:
+			if _has_terrain and _use_tiles and not blocking:
 				_terrain_unoccluded = _is_terrain_corner_unoccluded(term_frame)
 			else:
 				_terrain_unoccluded = false
@@ -1086,7 +1016,14 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey:
 		var kev: InputEventKey = event
+		var key := kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
 		if not kev.pressed:
+			_key_press_owners.erase(key)
+			return
+		if not kev.echo:
+			_key_press_owners[key] = _term_overlay.modal_owner
+		elif int(_key_press_owners.get(key, -1)) != _term_overlay.modal_owner:
+			get_viewport().set_input_as_handled()
 			return
 		# F11 or Alt+Enter toggles borderless fullscreen smoothly with adaptive UI scaling
 		if kev.keycode == KEY_F11 or (kev.alt_pressed and (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER)):
@@ -1109,25 +1046,26 @@ func _input(event: InputEvent) -> void:
 			return
 		# F8 toggles forced Chinese IME activation on any screen
 		if kev.keycode == KEY_F8:
-			_manual_ime = not _manual_ime
-			_sync_ime_state()
+			_toggle_ime()
 			get_viewport().set_input_as_handled()
 			return
 		# F9 toggles native Pixel Minimap dock
 		if kev.keycode == KEY_F9:
-			_minimap.toggle_enabled()
-			_last_gen = -1
+			_toggle_minimap()
+			get_viewport().set_input_as_handled()
+			return
+		if _loading_overlay.visible:
 			get_viewport().set_input_as_handled()
 			return
 		# Ctrl+= / Ctrl+- zooms the GPU tilemap or 3D camera without colliding with CCB keys!
-		if kev.ctrl_pressed and (kev.keycode == KEY_EQUAL or kev.keycode == KEY_KP_ADD):
+		if not _term_overlay.modal_rect.has_area() and kev.ctrl_pressed and (kev.keycode == KEY_EQUAL or kev.keycode == KEY_KP_ADD):
 			if _render_3d and _view_3d != null:
 				_view_3d.note_mouse_wheel(1.5)
 			else:
 				_gpu_view.adjust_zoom(1)
 			get_viewport().set_input_as_handled()
 			return
-		if kev.ctrl_pressed and (kev.keycode == KEY_MINUS or kev.keycode == KEY_KP_SUBTRACT):
+		if not _term_overlay.modal_rect.has_area() and kev.ctrl_pressed and (kev.keycode == KEY_MINUS or kev.keycode == KEY_KP_SUBTRACT):
 			if _render_3d and _view_3d != null:
 				_view_3d.note_mouse_wheel(-1.5)
 			else:
@@ -1170,10 +1108,37 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mev: InputEventMouseButton = event
 		var mouse_pos := mev.position
+		var button := mev.button_index
+		var held := _mouse_press_owners.has(button)
+		var press_owner: int = _mouse_press_owners.get(button, 0)
+		if button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and not mev.pressed and not held:
+			# A drag initiated on the host toolbar belongs to Godot through release.
+			return
+		if held and not mev.pressed:
+			_mouse_press_owners.erase(button)
+			if press_owner != _term_overlay.modal_owner:
+				if press_owner >= 0:
+					engine.send_mouse(2 if button == MOUSE_BUTTON_LEFT else 4, -1, -1, 0)
+				get_viewport().set_input_as_handled()
+				return
 		# Allow top host bar clicks to pass through normally
-		if _mouse_on_toolbar(mouse_pos) and not _orbit_rmb_down:
+		if _mouse_on_toolbar(mouse_pos) and not _orbit_rmb_down and not held:
+			return
+		if _loading_overlay.visible:
+			get_viewport().set_input_as_handled()
 			return
 		var terminal_cell: Vector2i = _term_overlay.cell_at_viewport_position(mouse_pos)
+		if _term_overlay.modal_rect.has_area() and not _term_overlay.modal_contains(terminal_cell):
+			if button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				if mev.pressed:
+					# Keep a press on the backdrop from becoming a release on a button.
+					_mouse_press_owners[button] = -1
+				elif held:
+					engine.send_mouse(2 if button == MOUSE_BUTTON_LEFT else 4, -1, -1, 0)
+			get_viewport().set_input_as_handled()
+			return
+		if mev.pressed and button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_mouse_press_owners[button] = _term_overlay.modal_owner
 		var in_active_map := _is_mouse_on_map(terminal_cell)
 		if _render_3d and _view_3d != null and mev.button_index == MOUSE_BUTTON_RIGHT:
 			if mev.pressed and in_active_map:
@@ -1229,6 +1194,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
 		var mouse_pos := mm.position
+		if _loading_overlay.visible:
+			return
 		if _render_3d and _view_3d != null and _orbit_rmb_down:
 			if not _orbit_rmb_dragged and mouse_pos.distance_to(_orbit_rmb_start) >= 4.0:
 				_orbit_rmb_dragged = true
@@ -1238,6 +1205,8 @@ func _input(event: InputEvent) -> void:
 		if _mouse_on_toolbar(mouse_pos):
 			return
 		var terminal_cell: Vector2i = _term_overlay.cell_at_viewport_position(mouse_pos)
+		if _term_overlay.modal_rect.has_area() and not _term_overlay.modal_contains(terminal_cell):
+			terminal_cell = Vector2i(-1, -1)
 		var in_active_map := _is_mouse_on_map(terminal_cell)
 		if in_active_map:
 			if _render_3d:
@@ -1302,7 +1271,7 @@ func _mouse_on_toolbar(viewport_pos: Vector2) -> bool:
 
 
 func _is_mouse_on_map(terminal_cell: Vector2i) -> bool:
-	if not _has_terrain or not _use_tiles or not _terrain_unoccluded or not _last_terrain_rect.has_point(terminal_cell):
+	if _term_overlay.modal_rect.has_area() or not _has_terrain or not _use_tiles or not _terrain_unoccluded or not _last_terrain_rect.has_point(terminal_cell):
 		return false
 	if not _term_overlay.is_terrain_cell(terminal_cell):
 		return false

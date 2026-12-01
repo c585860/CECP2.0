@@ -1,5 +1,6 @@
 #include "bridge_state.hpp"
 #include "bridge_craft_preview.hpp"
+#include "bridge_window_layers.hpp"
 
 #include "cata_imgui.h"
 #include "cursesdef.h"
@@ -11,7 +12,6 @@
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
 
-#include <algorithm>
 #include <chrono>
 #include <utility>
 #include <vector>
@@ -62,6 +62,7 @@ void ImTui_ImplNcurses_Init(float /*fps_active*/, float /*fps_idle*/) {
 
 void ImTui_ImplNcurses_Shutdown() {
     // ImTui_ImplText_Shutdown owns freeing ImplImtui_Data
+    ccb_bridge::reset_window_layers();
 }
 
 bool ImTui_ImplNcurses_NewFrame(std::vector<std::pair<int, ImTui::mouse_event>> key_events) {
@@ -131,8 +132,9 @@ bool ImTui_ImplNcurses_NewFrame(std::vector<std::pair<int, ImTui::mouse_event>> 
 }
 
 void ImTui_ImplNcurses_DrawScreen(bool /*active*/) {
-    // Compositing happens deterministically inside BridgeState::publish_frame()
-    ccb_bridge::state().publish_frame();
+    auto &st = ccb_bridge::state();
+    ccb_bridge::capture_window_layers(st);
+    st.publish_frame();
 }
 
 void ImTui_ImplNcurses_UploadColorPair(short /*p*/, short /*f*/, short /*b*/) {}
@@ -141,102 +143,3 @@ void ImTui_ImplNcurses_SetAllocedPairCount(short /*p*/) {}
 bool ImTui_ImplNcurses_ProcessEvent() {
     return true;
 }
-
-namespace ccb_bridge {
-
-uint32_t front_imgui_root() {
-    if (GImGui) {
-        for (int i = GImGui->Windows.Size - 1; i >= 0; --i) {
-            const ImGuiWindow *win = GImGui->Windows[i];
-            if (win->Active && !win->Hidden && !win->Collapsed && !win->IsFallbackWindow) {
-                return win->RootWindow->ID;
-            }
-        }
-    }
-    return 0;
-}
-
-void composite_imtui_onto_work_buffer() {
-    if (!ImGui::GetCurrentContext() || GImGui == nullptr) {
-        return;
-    }
-    ImTui::ImplImtui_Data *bd = ImTui::ImTui_Impl_GetBackendData();
-    if (!bd || bd->Screen.data == nullptr || bd->Screen.nx <= 0 || bd->Screen.ny <= 0) {
-        return;
-    }
-
-    auto &st = state();
-    const ImTui::TScreen &scr = bd->Screen;
-    const int cols = st.work_cols;
-    const int rows = st.work_rows;
-
-    // Composite every active, visible, non-collapsed ImGui window onto work_cells
-    for (int i = 0; i < GImGui->Windows.Size; ++i) {
-        const ImGuiWindow *imwin = GImGui->Windows[i];
-        if (!imwin || !imwin->Active || imwin->Hidden || imwin->Collapsed) {
-            continue;
-        }
-        if (imwin->Size.x <= 0.0f || imwin->Size.y <= 0.0f) {
-            continue;
-        }
-
-        const int x0 = std::max(0, static_cast<int>(imwin->Pos.x));
-        const int y0 = std::max(0, static_cast<int>(imwin->Pos.y));
-        const int x1 = std::min(cols, std::min(scr.nx, static_cast<int>(imwin->Pos.x + imwin->Size.x + 0.5f)));
-        const int y1 = std::min(rows, std::min(scr.ny, static_cast<int>(imwin->Pos.y + imwin->Size.y + 0.5f)));
-
-        for (int y = y0; y < y1; ++y) {
-            const size_t dst_row = static_cast<size_t>(y) * static_cast<size_t>(cols);
-            const size_t src_row = static_cast<size_t>(y) * static_cast<size_t>(scr.nx);
-            for (int x = x0; x < x1; ++x) {
-                const ImTui::TCell &tc = scr.data[src_row + static_cast<size_t>(x)];
-                CcbTermCell &dst = st.work_cells[dst_row + static_cast<size_t>(x)];
-                uint32_t cp = tc.ch;
-                uint8_t cw = tc.chwidth;
-                if (cp == 0) {
-                    cp = ' ';
-                    cw = 1;
-                }
-                if (cw == 0) {
-                    cw = 1;
-                }
-                uint32_t fg_col = (tc.fg == 0 && cp > 32) ? st.palette_rgba(7) : st.palette_rgba(tc.fg);
-                uint32_t bg_col = st.palette_rgba(tc.bg);
-                if (cp > 32) {
-                    const int fr = static_cast<int>(fg_col & 0xFFu);
-                    const int fg8 = static_cast<int>((fg_col >> 8) & 0xFFu);
-                    const int fb = static_cast<int>((fg_col >> 16) & 0xFFu);
-                    const int br = static_cast<int>(bg_col & 0xFFu);
-                    const int bg8 = static_cast<int>((bg_col >> 8) & 0xFFu);
-                    const int bb = static_cast<int>((bg_col >> 16) & 0xFFu);
-                    const int fluma = (fr * 299 + fg8 * 587 + fb * 114) / 1000;
-                    const int bluma = (br * 299 + bg8 * 587 + bb * 114) / 1000;
-                    if (bluma > 180 && fluma > 155) {
-                        fg_col = st.palette_rgba(0); // crisp black text on bright white/yellow/cyan button
-                    } else if (bluma < 35 && fluma < 35) {
-                        fg_col = st.palette_rgba(7); // prevent invisible black-on-black text
-                    }
-                }
-                dst.codepoint = cp;
-                dst.fg_rgba = fg_col;
-                dst.bg_rgba = bg_col;
-                dst.width = cw;
-                dst.flags = CCB_CELL_IMGUI; // clears CCB_CELL_TERRAIN!
-                dst.reserved = 0;
-
-                if (cw == 2 && x + 1 < x1) {
-                    CcbTermCell &nxt = st.work_cells[dst_row + static_cast<size_t>(x + 1)];
-                    nxt.codepoint = 0;
-                    nxt.fg_rgba = dst.fg_rgba;
-                    nxt.bg_rgba = dst.bg_rgba;
-                    nxt.width = 0;
-                    nxt.flags = CCB_CELL_IMGUI | CCB_CELL_CONT;
-                    nxt.reserved = 0;
-                    ++x;
-                }
-            }
-        }
-    }
-}
-
-} // namespace ccb_bridge

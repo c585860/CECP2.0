@@ -49,15 +49,17 @@ void wrapped( const std::string &s, nc_color color )
     cataimgui::draw_colored_text( s, color, std::max( 1.0f, ImGui::GetContentRegionAvail().x - 1 ) );
 }
 
+constexpr int chip_height = 3; // label between the top and bottom edges
+
 // A single ImGui item owns both the entire hit area and its layout advance.
 bool chip( const char *id, const std::string &label, bool active, bool framed = false,
            int width = 0, bool align_left = false )
 {
     const int w = width ? width : utf8_width( label ) + 4;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton( id, { static_cast<float>( w ), 3 } );
+    const bool clicked = ImGui::InvisibleButton( id, { static_cast<float>( w ), chip_height } );
     if( active || framed || ImGui::IsItemHovered() ) {
-        frame( pos, w, 3, active ? c_yellow : c_dark_gray );
+        frame( pos, w, chip_height, active ? c_yellow : c_dark_gray );
     }
     const auto s = utf8_truncate( label, std::max( 1, w - 2 ) );
     glyphs( { pos.x + ( align_left ? 2 : std::max( 1, ( w - utf8_width( s ) ) / 2 ) ), pos.y + 1 }, s,
@@ -102,7 +104,7 @@ int tab_strip( const std::vector<std::string> &labels, int active, int &offset, 
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float wheel = ImGui::GetIO().MouseWheel;
     if( wheel != 0 && ImGui::IsWindowHovered() &&
-        ImGui::IsMouseHoveringRect( pos, { pos.x + width, pos.y + 3 } ) ) {
+        ImGui::IsMouseHoveringRect( pos, { pos.x + width, pos.y + chip_height } ) ) {
         const int steps = static_cast<int>( std::ceil( std::abs( wheel ) ) );
         if( wheel > 0 ) {
             offset = std::max( 0, offset - steps );
@@ -174,8 +176,8 @@ void crafting_ui_impl::draw_controls()
     const int usable = width - ( is_wide ? 2 : 1 );
     const int left = is_wide ? usable * 24 / 100 : std::max( 26, usable / 3 );
     const int mid = is_wide ? usable * 46 / 100 : usable - left;
-    const float y = origin.y + 4;
-    const int h = std::max( 8, height - 5 );
+    const float y = origin.y + chip_height;
+    const int h = std::max( 8, height - chip_height - 1 ); // reserve the footer row
     panel( "book", { origin.x, y }, left, h, [&]() { draw_recipe_list(); } );
     panel( "recipe", { origin.x + left + 1, y }, mid, h, [&]() {
         if( !is_wide ) {
@@ -188,14 +190,14 @@ void crafting_ui_impl::draw_controls()
             }
         }
         if( !is_wide && result_page ) {
-            draw_result();
+            draw_item_info_panel();
         } else {
             draw_recipe_info_panel();
         }
     } );
     if( is_wide ) {
         panel( "result", { origin.x + left + mid + 2, y }, usable - left - mid, h,
-               [&]() { draw_result(); } );
+               [&]() { draw_item_info_panel(); } );
     }
     if( info_nav_active ) {
         info_nav_cursor = std::min( info_nav_cursor, std::max( 0, info_nav_count - 1 ) );
@@ -253,18 +255,14 @@ void crafting_ui_impl::draw_category_tabs()
 {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const int width = static_cast<int>( ImGui::GetContentRegionAvail().x );
-    frame( pos, width, 3, c_light_gray );
-    const std::string title = _( "Crafting" );
-    glyphs( { pos.x + 2, pos.y + 1 }, title, c_white );
-    const float divider = pos.x + utf8_width( title ) + 4;
-    glyphs( { divider, pos.y + 1 }, "│", c_light_gray );
-    ImGui::SetCursorScreenPos( { divider + 2, pos.y } );
+    frame( pos, width, chip_height, c_light_gray );
+    ImGui::SetCursorScreenPos( { pos.x + 1, pos.y } );
     std::vector<std::string> labels{ _( "Favorites" ) };
     for( const auto &cat : crafting_cats ) {
         labels.emplace_back( _( get_cat_unprefixed( cat ) ) );
     }
     const int i = tab_strip( labels, special == favorites ? 0 : tab.cur_index() + 1, category_offset,
-                             force_select_tab, width - static_cast<int>( divider - pos.x ) - 3, false );
+                             force_select_tab, width - 2, false );
     if( i >= 0 && !batch ) {
         select_category( i - 1 );
     }
@@ -297,15 +295,15 @@ void crafting_ui_impl::draw_subcategory_tabs()
 
 void crafting_ui_impl::draw_recipe_list()
 {
-    const ImVec2 start = ImGui::GetCursorScreenPos();
     const int w = static_cast<int>( ImGui::GetContentRegionAvail().x ) - 1;
-    const std::string count = batch ? std::to_string( current.size() ) :
-                              string_format( craft_label( "%d recipes", "%d 个配方" ), num_recipe );
-    glyphs( start, batch ? _( "Batch" ) : craft_label( "Recipes", "配方库" ), c_white );
-    glyphs( { start.x + w - utf8_width( count ), start.y }, count, c_light_gray );
-    ImGui::Dummy( { 1, 1 } );
-    rule();
-    if( !batch ) {
+    if( batch ) {
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const std::string count = std::to_string( current.size() );
+        glyphs( start, _( "Batch" ), c_white );
+        glyphs( { start.x + w - utf8_width( count ), start.y }, count, c_light_gray );
+        ImGui::Dummy( { 1, 1 } );
+        rule();
+    } else {
         const std::string hint = filterstring.empty() ? craft_label( "Search…", "搜索配方名称…" ) : filterstring;
         if( chip( "search", hint, false, true, w, true ) ) {
             open_search = true;
@@ -389,13 +387,6 @@ void crafting_ui_impl::draw_recipe_list()
         }
     }
     ImGui::EndChild();
-}
-
-void crafting_ui_impl::draw_result()
-{
-    ImGui::TextColored( cataimgui::imvec4_from_color( c_white ), "%s", craft_label( "Result", "成品" ) );
-    rule();
-    draw_item_info_panel();
 }
 
 void crafting_ui_impl::group_recipes( recipe_list_data data )

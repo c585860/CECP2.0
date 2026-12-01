@@ -105,10 +105,8 @@ func build(world: RefCounted) -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	VUI.set_window_margins(margin, size)
+	resized.connect(func(): VUI.set_window_margins(margin, size))
 	add_child(margin)
 
 	var root := VBoxContainer.new()
@@ -757,7 +755,7 @@ func _mk_scroll(parent: Node) -> ScrollContainer:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:

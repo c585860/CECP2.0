@@ -1,5 +1,7 @@
 extends Control
 
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
+
 signal lightning_flashed(distance_norm: float)
 
 # Godot 4.5 Instanced 3D World Renderer driven by CCB's native multi-Z 3D logic (bridge_render3d.cpp).
@@ -1158,7 +1160,8 @@ func _draw_3d_overlay() -> void:
 			_overlay_2d.draw_polyline(arc_pts, Color(0.42, 0.86, 1.0, 0.65), 2.0, true)
 		var n_pt := _project_ccb_to_screen(pcx, pcy - comp_r - 0.25, 0.25)
 		if _ui_font != null and n_pt.x > -1000.0:
-			_overlay_2d.draw_string(_ui_font, n_pt + Vector2(-4.0, 4.0), "N", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0.65, 0.95, 1.0, 0.92))
+			var pos := VUI.snap_text_position(_overlay_2d, n_pt + Vector2(-4.0, 4.0))
+			_overlay_2d.draw_string(_ui_font, pos, "N", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0.65, 0.95, 1.0, 0.92))
 
 	# 3. Auto-move / click-to-walk route projected cleanly onto 3D ground!
 	var path_pts: Array = _world_snap.get("path_points", [])
@@ -1188,8 +1191,8 @@ func _draw_3d_overlay() -> void:
 				var rgba := int(sc.get("rgba", 0xFFFFFFFF))
 				var col := Color(float(rgba & 255) / 255.0, float((rgba >> 8) & 255) / 255.0, float((rgba >> 16) & 255) / 255.0, 1.0 - prog * 0.65)
 				var txt := str(sc.get("text", ""))
-				_overlay_2d.draw_string(_ui_font, sp + Vector2(1.0, 1.0), txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, Color(0, 0, 0, col.a * 0.8))
-				_overlay_2d.draw_string(_ui_font, sp, txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, col)
+				_overlay_2d.draw_string(_ui_font, VUI.snap_text_position(_overlay_2d, sp + Vector2.ONE), txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, Color(0, 0, 0, col.a * 0.8))
+				_overlay_2d.draw_string(_ui_font, VUI.snap_text_position(_overlay_2d, sp), txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, col)
 
 	# 4b. P2.3 3D-projected footprints, settled brass casings & P3.1 drifting autumn leaves / seasonal motes!
 	if _effects != null and pz == cz:
@@ -1250,7 +1253,8 @@ func _draw_3d_overlay() -> void:
 		var bx := size.x - tw - 16.0
 		var by := size.y - 22.0
 		_overlay_2d.draw_rect(Rect2(bx - 6.0, by - 2.0, tw + 12.0, 18.0), Color(0.03, 0.04, 0.06, 0.68))
-		_overlay_2d.draw_string(_ui_font, Vector2(bx, by + 11.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.76, 0.88, 0.98, 0.92))
+		var baseline := VUI.snap_text_position(_overlay_2d, Vector2(bx, by + 11.0))
+		_overlay_2d.draw_string(_ui_font, baseline, hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.76, 0.88, 0.98, 0.92))
 
 
 # Additive gunfire/explosion/beam VFX projected cleanly into 3D space!

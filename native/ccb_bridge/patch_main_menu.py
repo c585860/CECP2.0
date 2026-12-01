@@ -160,10 +160,35 @@ std::vector<int> main_menu::print_menu_items( const catacurses::window &w_in,
 """,
 )
 
-# Screen bounds, rendered label and clickable width must agree for long save names.
-replace_exact("    const int window_width = xlen + 4;", """    xlen = std::min( xlen, TERMX - 4 );
-    const int window_width = xlen + 4;""")
+# The two leading columns belong to the selection marker, inside the content area.
+replace_exact('#include "main_menu.h"', '#include "main_menu.h"\n#include "bridge_window_layout.hpp"')
+replace_exact("    const int maximum_visible_items = std::max( 1, bottom_left.y - 1 );",
+              """    const int left = 1 + ccb_bridge::short_menu_padding.x;
+    const int top = 1 + ccb_bridge::short_menu_padding.y;
+    const int maximum_visible_items = std::max( 1, bottom_left.y + 1 - 2 * top );""")
+replace_exact("const int window_height = height + 2;", "const int window_height = height + 2 * top;")
+replace_exact("    const int window_width = xlen + 4;", """    xlen = std::min( xlen, TERMX - 2 * left - 2 );
+    const int window_width = 2 * left + xlen + 2;""")
+replace_exact("const int row = y + 1;", "const int row = y + top;")
+replace_exact("trim_and_print( w_sub, point( 1, row )", "trim_and_print( w_sub, point( left, row )")
+replace_exact("top_left + point( 1, row )", "top_left + point( left, row )")
+replace_exact("top_left + point( xlen + 2, row )", "top_left + point( left + xlen + 1, row )")
+replace_exact("height, sub_opts.size(), point::south, c_white", "height, sub_opts.size(), point( 0, top ), c_white")
 replace_exact("        opt.append( padding, ' ' );", "        opt.append( std::max( 0, padding ), ' ' );")
+
+# Keep menu-specific bindings while reusing the measured, scrollable modal.
+replace_exact('#include "bridge_window_layout.hpp"', '#include "bridge_window_layout.hpp"\n#include "bridge_scrollable_text.hpp"')
+replace_between("void main_menu::display_text(", "void main_menu::show_text(", "")
+replace_between("    int selected = 0;", "\n}\n\nbool main_menu::start_tutorial()",
+                """    input_context ctxt( "MAIN_MENU_TEXT", keyboard_mode::keychar );
+    ccb_bridge::show_scrollable_text( [&]() {
+        init_windows();
+        const int width = std::min( TERMX, FULL_SCREEN_WIDTH + 2 * ccb_bridge::window_pad_x );
+        const int height = std::min( TERMY, FULL_SCREEN_HEIGHT - clamp(
+                                        FULL_SCREEN_HEIGHT - getmaxy( w_open ) + 4, 0, 4 ) +
+                                        2 * ccb_bridge::window_pad_y );
+        return catacurses::newwin( height, width, point( ( TERMX - width ) / 2, ( TERMY - height ) / 2 ) );
+    }, title, text, ctxt, BORDER_COLOR );""", text.index("void main_menu::show_text("))
 
 # The desktop submenus that carry shortcuts use the same key/label spacing as the
 # main menu, so the highlighted key never touches the first stroke of the label.

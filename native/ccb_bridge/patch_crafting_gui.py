@@ -45,7 +45,6 @@ edit("        // --- Tab state ---", """        struct book_group {
         void select_category( int index );
         void select_group( const std::string &id );
         void draw_recipe_heading( const recipe &recp, int batch_size );
-        void draw_result();
         // --- Tab state ---""")
 edit("        bool is_done() const", """        ~crafting_ui_impl() override {
             ccb_bridge::clear_craft_preview();
@@ -92,16 +91,16 @@ warnings = span("        // Line 4: lighting warning", start)
 edit(warnings + span(start, end), requirements + warnings)
 edit('_( "Components:" )', 'craft_label( "Components:", "所需材料" )')
 edit('_( "Tools:" )', 'craft_label( "Tools:", "所需工具" )')
-# In ImTui text rasterizes one cell to the right of the layout cursor.
-# Register the inline control on the rendered cells, including both brackets.
+# Rasterized glyphs and the inline button share the same terminal cell origin.
 edit(span("    int idx = info_nav_active ? info_nav_count", "\n}\n\nvoid crafting_ui_impl::draw_recipe_info_panel"), """    const int idx = info_nav_count++;
     const bool focused = info_nav_active && info_nav_cursor == idx;
     if( focused && need_scroll_to_selected_recipe_details ) {
         ImGui::SetScrollHereY();
         need_scroll_to_selected_recipe_details = false;
     }
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::SetCursorScreenPos( { std::floor( pos.x ) + 1, std::floor( pos.y ) } );
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    const ImVec2 pos( std::floor( cursor.x ), std::floor( cursor.y ) );
+    ImGui::SetCursorScreenPos( pos );
     ImGui::PushID( idx );
     // The ImTui default touch padding includes the first blank cell on the right.
     ImVec2 &padding = ImGui::GetStyle().TouchExtraPadding;

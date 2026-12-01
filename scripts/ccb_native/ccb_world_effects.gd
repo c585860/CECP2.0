@@ -8,6 +8,7 @@ extends RefCounted
 # - Physical camera micro-shake trauma for explosions & heavy caliber firearms
 
 const VfxTex = preload("res://scripts/ccb_native/ccb_vfx_textures.gd")
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 
 const TILE_FLAG_OVERLAY := 0x20
 const CRITTER_PLAYER := 0x01
@@ -1067,8 +1068,9 @@ func draw_overlays(canvas: Control, snap: Dictionary, view_origin_world: Vector2
 				continue
 			var col := _unpack_rgba(int(sd.get("rgba", 0xFFFFFFFF)), alpha)
 			var shadow := Color(0.0, 0.0, 0.0, alpha * 0.85)
-			canvas.draw_string(ui_font, Vector2(sx + 1.0, sy + 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, shadow)
-			canvas.draw_string(ui_font, Vector2(sx, sy), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, col)
+			var pos := Vector2(sx, sy)
+			canvas.draw_string(ui_font, VUI.snap_text_position(canvas, pos + Vector2.ONE), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, shadow)
+			canvas.draw_string(ui_font, VUI.snap_text_position(canvas, pos), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, col)
 
 
 # ==============================================================================

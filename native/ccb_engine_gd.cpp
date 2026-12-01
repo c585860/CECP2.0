@@ -45,6 +45,7 @@ struct BridgeFuncs {
     void (*ccb_set_world_capture_radius)(int, int) = nullptr;
     int (*ccb_copy_terminal_frame)(CcbTermHeader *, CcbTermCell *, int) = nullptr;
     decltype(&ccb_copy_craft_preview_v1) copy_craft_preview = nullptr;
+    decltype(&ccb_copy_terminal_windows_v1) copy_windows = nullptr;
     int (*ccb_copy_world_snapshot)(
         CcbWorldHeader *, CcbWorldTile *, int, char *, int,
         CcbWorldCreature *, int, CcbWorldLight *, int,
@@ -137,6 +138,7 @@ bool ensure_bridge_loaded(std::string &err_out) {
     ok &= resolve_sym(mod, "ccb_copy_terminal_frame", g_bridge.ccb_copy_terminal_frame);
     // Optional: an older ccb_bridge.dll simply has no crafting pixel preview.
     resolve_sym(mod, "ccb_copy_craft_preview_v1", g_bridge.copy_craft_preview);
+    resolve_sym(mod, "ccb_copy_terminal_windows_v1", g_bridge.copy_windows);
     ok &= resolve_sym(mod, "ccb_copy_world_snapshot", g_bridge.ccb_copy_world_snapshot);
     ok &= resolve_sym(mod, "ccb_copy_world_effects", g_bridge.ccb_copy_world_effects);
     ok &= resolve_sym(mod, "ccb_copy_world_vfx", g_bridge.ccb_copy_world_vfx);
@@ -326,6 +328,53 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
     if (copied != static_cast<int64_t>(hdr.cols) * hdr.rows) {
         res["valid"] = false;
         return res;
+    }
+
+    if (g_bridge.copy_windows) {
+        CcbTermWindow local[8];
+        CcbTermWindow *windows = local;
+        int count = g_bridge.copy_windows(hdr.generation, local, 8);
+        std::vector<CcbTermWindow> extended;
+        if (count > 8) {
+            extended.resize(count);
+            windows = extended.data();
+            count = g_bridge.copy_windows(hdr.generation, windows, count);
+        }
+        if (count < 0) {
+            res["valid"] = false;
+            return res;
+        }
+        godot::Array list, regions, input_regions;
+        godot::Rect2i modal;
+        uint32_t modal_id = 0;
+        for (int i = 0; i < count; ++i) {
+            const CcbTermWindow &w = windows[i];
+            const godot::Rect2i clip(w.clip_x, w.clip_y, w.clip_w, w.clip_h);
+            godot::Dictionary entry;
+            entry["id"] = static_cast<int64_t>(w.id);
+            entry["owner_id"] = static_cast<int64_t>(w.owner_id);
+            entry["rect"] = godot::Rect2i(w.x, w.y, w.w, w.h);
+            entry["clip"] = clip;
+            entry["border"] = w.border != 0;
+            entry["blocking"] = w.blocking != 0;
+            list.push_back(entry);
+            if (w.blocking) {
+                modal = clip;
+                modal_id = w.id;
+                regions.clear();
+                input_regions.clear();
+            }
+            if (modal_id && modal_id == w.owner_id) {
+                regions.push_back(clip);
+                if (w.accepts_input) {
+                    input_regions.push_back(clip);
+                }
+            }
+        }
+        res["windows"] = list;
+        res["modal_rect"] = modal;
+        res["modal_regions"] = regions;
+        res["modal_input_regions"] = input_regions;
     }
 
     godot::PackedByteArray bytes;

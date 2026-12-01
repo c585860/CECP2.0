@@ -6,8 +6,8 @@ extends Control
 
 const CELL_STRIDE := 16
 const FLAG_TERRAIN := 0x01
-const FLAG_IMGUI := 0x02
 const FLAG_CONT := 0x08
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 
 var cols := 0
 var rows := 0
@@ -23,6 +23,11 @@ var ui_font: Font
 var text_size := 16
 var font_baseline := 16.0
 var ime_preedit := ""
+var modal_rect := Rect2i()
+var modal_owner := 0
+var _windows: Array = []
+var _modal_regions: Array = []
+var _modal_input_regions: Array = []
 var _col_cache: Dictionary = {}
 var _glyph_cache: Dictionary = {}
 var _cjk_batch_font: Font = null
@@ -116,6 +121,16 @@ func update_frame(frame: Dictionary) -> void:
 	cells = frame.get("cells", PackedByteArray())
 	cursor = frame.get("cursor", Vector2i(-1, -1))
 	has_terrain = bool(frame.get("has_terrain", false))
+	_windows = frame.get("windows", [])
+	modal_rect = frame.get("modal_rect", Rect2i())
+	_modal_regions = frame.get("modal_regions", [])
+	_modal_input_regions = frame.get("modal_input_regions", _modal_regions)
+	modal_owner = 0
+	if modal_rect.has_area():
+		for i in range(_windows.size() - 1, -1, -1):
+			if _windows[i]["blocking"]:
+				modal_owner = int(_windows[i]["id"])
+				break
 	queue_redraw()
 
 
@@ -130,6 +145,71 @@ func is_terrain_cell(cell: Vector2i) -> bool:
 		return false
 	var off := (cell.y * cols + cell.x) * CELL_STRIDE + 13
 	return off < cells.size() and (cells.decode_u8(off) & FLAG_TERRAIN) != 0
+
+
+func modal_contains(cell: Vector2i) -> bool:
+	if modal_rect.has_point(cell):
+		return true
+	for region: Rect2i in _modal_input_regions:
+		if region.has_point(cell):
+			return true
+	return false
+
+
+func _pixel_rect(grid: Rect2i) -> Rect2:
+	var cell := Vector2i(cell_w, cell_h)
+	return Rect2(Vector2(grid.position * cell), Vector2(grid.size * cell))
+
+
+# Subtract opaque rectangles from both the dimmer and the four 1px border strips.
+# The fragments never overlap, so nested windows dim the page exactly once.
+static func _subtract_rect(pieces: Array[Rect2], cover: Rect2) -> Array[Rect2]:
+	var visible_pieces: Array[Rect2] = []
+	for piece: Rect2 in pieces:
+		var cut := piece.intersection(cover)
+		if not cut.has_area():
+			visible_pieces.append(piece)
+			continue
+		if cut.position.y > piece.position.y:
+			visible_pieces.append(Rect2(piece.position, Vector2(piece.size.x, cut.position.y - piece.position.y)))
+		if cut.end.y < piece.end.y:
+			visible_pieces.append(Rect2(piece.position.x, cut.end.y, piece.size.x, piece.end.y - cut.end.y))
+		if cut.position.x > piece.position.x:
+			visible_pieces.append(Rect2(piece.position.x, cut.position.y, cut.position.x - piece.position.x, cut.size.y))
+		if cut.end.x < piece.end.x:
+			visible_pieces.append(Rect2(cut.end.x, cut.position.y, piece.end.x - cut.end.x, cut.size.y))
+	return visible_pieces
+
+
+func _draw_window_layers() -> void:
+	var covers: Array[Rect2] = []
+	for i in range(_windows.size() - 1, -1, -1):
+		var window: Dictionary = _windows[i]
+		var rect := _pixel_rect(window["rect"])
+		var clip := _pixel_rect(window["clip"]).intersection(rect)
+		if not clip.has_area():
+			continue
+		if window["border"]:
+			var edges: Array[Rect2] = [
+				Rect2(rect.position, Vector2(rect.size.x, 1)),
+				Rect2(rect.position.x, rect.end.y - 1, rect.size.x, 1),
+				Rect2(rect.position, Vector2(1, rect.size.y)),
+				Rect2(rect.end.x - 1, rect.position.y, 1, rect.size.y),
+			]
+			for cover: Rect2 in covers:
+				edges = _subtract_rect(edges, cover)
+			for edge: Rect2 in edges:
+				var visible_edge := edge.intersection(clip)
+				if visible_edge.has_area():
+					draw_rect(visible_edge, Color(0.82, 0.82, 0.82))
+		covers.append(clip)
+	if modal_rect.has_area():
+		var shade: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
+		shade = _subtract_rect(shade, _pixel_rect(modal_rect))
+		for region: Rect2i in _modal_regions:
+			shade = _subtract_rect(shade, _pixel_rect(region))
+		for piece: Rect2 in shade:
+			draw_rect(piece, VUI.MODAL_SHADE)
 
 
 static func _unpack_color(rgba: int) -> Color:
@@ -234,10 +314,6 @@ func _draw() -> void:
 			draw_rect(Rect2(float(run_start) * cw, py, float(cols - run_start) * cw, ch), _get_cached_color(run_bg))
 
 	# Pass 2: Batched horizontal text runs + horizontal box-line coalescing (8-15x fewer draw_string calls!)
-	var im_min_x := cols
-	var im_min_y := rows
-	var im_max_x := -1
-	var im_max_y := -1
 	var ds_calls := 0
 	var cjk_font := _cjk_batch_font if _cjk_batch_font != null else ui_font
 	for y in range(rows):
@@ -256,11 +332,6 @@ func _draw() -> void:
 		for x in range(cols):
 			var off := row_base + x * CELL_STRIDE
 			var flags := cells.decode_u8(off + 13)
-			if (flags & FLAG_IMGUI) != 0:
-				if x < im_min_x: im_min_x = x
-				if y < im_min_y: im_min_y = y
-				if x > im_max_x: im_max_x = x
-				if y > im_max_y: im_max_y = y
 			if (flags & FLAG_CONT) != 0:
 				continue
 			if cutout_enabled and (flags & FLAG_TERRAIN) != 0:
@@ -355,18 +426,10 @@ func _draw() -> void:
 			draw_rect(Rect2(float(hline_start) * cw, floorf(py + ch * 0.5), float(cols - hline_start) * cw, 1.0), _get_cached_color(hline_fg))
 	last_draw_string_calls = ds_calls
 
-	# Pass 3: Crisp 1px white border around active ImTui modal/popup window without overwriting any text cells
-	if im_max_x >= im_min_x and im_max_y >= im_min_y and (im_max_x - im_min_x + 1) < cols:
-		var im_rect := Rect2(
-			float(im_min_x) * cw,
-			float(im_min_y) * ch,
-			float(im_max_x - im_min_x + 1) * cw,
-			float(im_max_y - im_min_y + 1) * ch
-		)
-		draw_rect(im_rect, Color(0.82, 0.82, 0.82, 1.0), false, 1.0)
+	_draw_window_layers()
 
 	# Pass 4: Live Chinese IME composition preedit pill right at the CCB text cursor
-	if not ime_preedit.is_empty():
+	if not ime_preedit.is_empty() and (not modal_rect.has_area() or modal_contains(cursor)):
 		var cx := clampi(cursor.x, 0, maxi(0, cols - 1))
 		var cy := clampi(cursor.y, 0, maxi(0, rows - 1))
 		var px := float(cx) * cw
@@ -379,4 +442,5 @@ func _draw() -> void:
 		var pill := Rect2(px, maxf(0.0, py - 2.0), pill_w, pill_h)
 		draw_rect(pill, Color(0.08, 0.14, 0.24, 0.96))
 		draw_rect(pill, Color(0.45, 0.82, 1.0, 0.95), false, 1.2)
-		draw_string(ui_font, Vector2(px + 5.0, maxf(0.0, py - 2.0) + font_baseline + 1.0), ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, Color(0.96, 0.98, 1.0))
+		var baseline := VUI.snap_text_position(self, pill.position + Vector2(5.0, font_baseline + 1.0))
+		draw_string(ui_font, baseline, ime_preedit, HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, Color(0.96, 0.98, 1.0))

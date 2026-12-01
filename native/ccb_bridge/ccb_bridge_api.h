@@ -232,6 +232,16 @@ typedef struct CcbTermCell {
     uint16_t reserved;
 } CcbTermCell;
 
+// An independent opaque window in terminal cells. Rectangles use exclusive
+// right/bottom edges. clip is the visible intersection before higher windows.
+typedef struct CcbTermWindow {
+    uint32_t id;
+    int32_t x, y, w, h;
+    int32_t clip_x, clip_y, clip_w, clip_h;
+    uint32_t border, blocking;
+    uint32_t owner_id, accepts_input;
+} CcbTermWindow;
+
 typedef struct CcbTermHeader {
     uint64_t generation;
     int32_t  cols;
@@ -523,6 +533,8 @@ CCB_API uint64_t ccb_get_scene3d_generation(void);
 CCB_API uint64_t ccb_get_audio_generation(void);
 CCB_API void     ccb_set_world_capture_radius(int rad_x, int rad_y);
 CCB_API int      ccb_copy_terminal_frame(CcbTermHeader *out_header, CcbTermCell *out_cells, int max_cells);
+// Returns the required count, or -1 if generation has already advanced.
+CCB_API int      ccb_copy_terminal_windows_v1(uint64_t generation, CcbTermWindow *out, int capacity);
 // Zero if hidden or the terminal has advanced; otherwise the required names buffer length.
 CCB_API int      ccb_copy_craft_preview_v1(uint64_t generation, CcbCraftPreview *out_preview,
                                            char *names, int capacity);

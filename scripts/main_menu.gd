@@ -60,7 +60,9 @@ var _tip_idx := 0
 
 var _tab_buttons: Array[Button] = []
 var _nav_row: HBoxContainer
+var _page_margin: MarginContainer
 var _popup_panel: PanelContainer
+var _popup_scroll: ScrollContainer
 var _popup_box: VBoxContainer
 var _sub_items: Array = [] # Array of {"label", "key", "hint", "cb", "color"}
 var _sub_buttons: Array[Button] = []
@@ -69,6 +71,11 @@ var _hint_lbl: Label
 var _tip_lbl: Label
 var _modal_backdrop: ColorRect
 var _modal_panel: PanelContainer
+var _modal_is_ccb := false
+var _modal_key_help := false
+var _modal_requested_size := Vector2.ZERO
+var _modal_focus_owner: Control
+var _modal_focus_behavior := Control.FOCUS_BEHAVIOR_INHERITED
 var char_creator: CharCreator
 
 
@@ -84,17 +91,13 @@ func build(world: RefCounted) -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 18)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	add_child(margin)
+	_page_margin = MarginContainer.new()
+	_page_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_page_margin)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
-	margin.add_child(root)
+	_page_margin.add_child(root)
 
 	# --- CENTERED VANILLA zh_CN.title ASCII ART (22 lines) ---
 	var title_center := CenterContainer.new()
@@ -171,9 +174,12 @@ func build(world: RefCounted) -> void:
 	_popup_panel.visible = false
 	add_child(_popup_panel)
 
+	_popup_scroll = ScrollContainer.new()
+	_popup_panel.add_child(_popup_scroll)
 	_popup_box = VBoxContainer.new()
 	_popup_box.add_theme_constant_override("separation", 2)
-	_popup_panel.add_child(_popup_box)
+	_popup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_popup_scroll.add_child(_popup_box)
 
 	# --- 8-TAB CHARACTER CREATOR ---
 	char_creator = CharCreator.new()
@@ -186,7 +192,7 @@ func build(world: RefCounted) -> void:
 		char_creator.visible = false)
 	add_child(char_creator)
 
-	resized.connect(_reposition_popup)
+	resized.connect(_resize_windows)
 	call_deferred("_select_primary_tab", 0)
 
 
@@ -235,6 +241,7 @@ func _refresh_version_line() -> void:
 	if _version_lbl == null:
 		return
 	var w := get_active_world()
+	_update_page_margins()
 	var pack_cn := "大灾变 CCB 原版" if str(w.get("pack", "cataclysm")) == "cataclysm" else "沧溟修真"
 	_version_lbl.text = "版本：Cataclysm-Cleanwater-Bomb (纯原版核心包)   |   当前世界：%s [%s · 种子 %d]" % [
 		str(w.get("name", "默认世界")), pack_cn, int(w.get("seed", 20260415))
@@ -259,12 +266,15 @@ func _select_primary_tab(idx: int) -> void:
 
 func _rebuild_submenu() -> void:
 	for c in _popup_box.get_children():
+		_popup_box.remove_child(c)
 		c.queue_free()
 	_sub_items.clear()
 	_sub_buttons.clear()
 
 	var w := get_active_world()
 	var is_ccb := str(w.get("pack", "cataclysm")) == "cataclysm"
+	_popup_panel.add_theme_stylebox_override("panel", VUI.short_menu_box(size) if is_ccb else VUI.box(VUI.BG_BLACK, VUI.BORDER_BRIGHT, 6, 5, 1))
+	_popup_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if is_ccb else ScrollContainer.SCROLL_MODE_AUTO
 
 	match active_tab:
 		"new":
@@ -333,7 +343,10 @@ func _rebuild_submenu() -> void:
 		var item: Dictionary = _sub_items[i]
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(220, 24)
+		btn.custom_minimum_size = Vector2(0 if is_ccb else 220, 24)
+		if is_ccb:
+			btn.clip_text = true
+			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var ii := i
 		btn.pressed.connect(func():
 			sub_idx = ii
@@ -360,22 +373,65 @@ func _refresh_sub_highlight() -> void:
 		var sel := (i == sub_idx)
 		var it: Dictionary = _sub_items[i]
 		_sub_buttons[i].text = ("» " if sel else "  ") + str(it["label"])
-		VUI.style_row_button(_sub_buttons[i], sel, it["color"])
+		VUI.style_row_button(_sub_buttons[i], sel, it["color"], 0 if selected_pack == "cataclysm" else 6)
 	if sub_idx >= 0 and sub_idx < _sub_items.size():
 		_hint_lbl.text = str(_sub_items[sub_idx]["hint"])
 	elif active_tab_idx >= 0 and active_tab_idx < PRIMARY_TABS.size():
 		_hint_lbl.text = str(PRIMARY_TABS[active_tab_idx]["hint"])
 
 
-func _reposition_popup() -> void:
-	if _popup_panel == null or not _popup_panel.visible or active_tab_idx < 0 or active_tab_idx >= _tab_buttons.size():
+func _resize_windows() -> void:
+	_update_page_margins()
+	if selected_pack == "cataclysm":
+		_popup_panel.add_theme_stylebox_override("panel", VUI.short_menu_box(size))
+	if _modal_panel != null and _modal_is_ccb:
+		_modal_panel.add_theme_stylebox_override("panel", VUI.short_menu_box(size) if _modal_key_help else VUI.window_box(size))
+		_modal_panel.custom_minimum_size = _modal_requested_size.min((size - Vector2(8, 8)).max(Vector2.ONE))
+	_reposition_popup()
+
+
+func _update_page_margins() -> void:
+	if _page_margin == null:
 		return
-	_popup_panel.reset_size()
+	if selected_pack == "cataclysm":
+		VUI.set_window_margins(_page_margin, size)
+	else:
+		_page_margin.add_theme_constant_override("margin_left", 24)
+		_page_margin.add_theme_constant_override("margin_right", 24)
+		_page_margin.add_theme_constant_override("margin_top", 18)
+		_page_margin.add_theme_constant_override("margin_bottom", 14)
+
+
+func _reposition_popup() -> void:
+	if _popup_panel == null or not _popup_panel.visible or _sub_buttons.is_empty() or active_tab_idx < 0 or active_tab_idx >= _tab_buttons.size():
+		return
 	var btn := _tab_buttons[active_tab_idx]
-	var b_rect := btn.get_global_rect()
+	var b_rect: Rect2 = get_global_transform().affine_inverse() * btn.get_global_rect()
+	var padding := _popup_panel.get_theme_stylebox("panel").get_minimum_size()
+	var contents_size := _popup_box.get_combined_minimum_size()
+	if selected_pack == "cataclysm":
+		# Measure both markers so selection cannot resize or shift the pull-up.
+		var font := _sub_buttons[0].get_theme_font("font")
+		var font_size := _sub_buttons[0].get_theme_font_size("font_size")
+		var available := (Vector2(size.x - 2, b_rect.position.y - 2) - padding).max(Vector2.ONE)
+		var scrollbar_width := _popup_scroll.get_v_scroll_bar().get_combined_minimum_size().x if contents_size.y > available.y else 0.0
+		var text_width := 0.0
+		for i in range(_sub_items.size()):
+			var label := str(_sub_items[i]["label"])
+			var row_width := 0.0
+			for marker: String in ["» ", "  "]:
+				row_width = maxf(row_width, font.get_string_size(marker + label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+			_sub_buttons[i].tooltip_text = label if row_width > available.x - scrollbar_width else ""
+			text_width = maxf(text_width, row_width)
+		contents_size.x = ceilf(text_width) + scrollbar_width
+		contents_size = contents_size.min(available)
+	_popup_scroll.custom_minimum_size = contents_size
+	_popup_panel.reset_size()
 	var p_size := _popup_panel.get_combined_minimum_size()
-	var px := clampf(b_rect.position.x + (b_rect.size.x - p_size.x) * 0.5, 16.0, size.x - p_size.x - 16.0)
-	var py := maxf(24.0, b_rect.position.y - p_size.y - 10.0)
+	var compact := selected_pack == "cataclysm"
+	var edge := 1.0 if compact else 16.0
+	var px := clampf(b_rect.get_center().x - p_size.x * 0.5, edge, maxf(edge, size.x - p_size.x - edge))
+	var py := maxf(1.0 if compact else 24.0, b_rect.position.y - p_size.y - (1.0 if compact else 10.0))
 	_popup_panel.position = Vector2(px, py)
 	_popup_panel.size = p_size
 
@@ -385,17 +441,25 @@ func _reposition_popup() -> void:
 # ---------------------------------------------------------------------------
 func _close_modal() -> void:
 	if _modal_backdrop != null:
+		_modal_backdrop.hide()
 		_modal_backdrop.queue_free()
 		_modal_backdrop = null
-	if _modal_panel != null:
-		_modal_panel.queue_free()
 		_modal_panel = null
+	if _modal_is_ccb:
+		focus_behavior_recursive = _modal_focus_behavior
+		if is_instance_valid(_modal_focus_owner) and _modal_focus_owner.is_visible_in_tree():
+			_modal_focus_owner.grab_focus()
+		_modal_focus_owner = null
+		_modal_is_ccb = false
 
 
-func _open_modal(title: String, min_w := 560, min_h := 340) -> VBoxContainer:
+func _open_modal(title: String, min_w := 560, min_h := 340, pack := "", key_help := false) -> VBoxContainer:
 	_close_modal()
+	_modal_is_ccb = (selected_pack if pack.is_empty() else pack) == "cataclysm"
+	_modal_key_help = _modal_is_ccb and key_help
+	_modal_requested_size = Vector2(min_w, 0 if _modal_key_help else min_h)
 	_modal_backdrop = ColorRect.new()
-	_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.72)
+	_modal_backdrop.color = VUI.MODAL_SHADE if _modal_is_ccb else Color(0.0, 0.0, 0.0, 0.72)
 	_modal_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_modal_backdrop)
 
@@ -407,14 +471,22 @@ func _open_modal(title: String, min_w := 560, min_h := 340) -> VBoxContainer:
 	_modal_panel.custom_minimum_size = Vector2(min_w, min_h)
 	_modal_panel.add_theme_stylebox_override("panel", VUI.box(VUI.BG_BLACK, VUI.BORDER_BRIGHT, 12, 10, 1))
 	center.add_child(_modal_panel)
+	if _modal_is_ccb:
+		_modal_focus_owner = get_viewport().gui_get_focus_owner()
+		_modal_focus_behavior = focus_behavior_recursive
+		_modal_backdrop.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+		focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		_resize_windows()
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 4 if _modal_key_help else 8)
 	_modal_panel.add_child(col)
 
 	var hrow := HBoxContainer.new()
 	col.add_child(hrow)
 	var tl := VUI.mk_lbl(hrow, title, 15, VUI.C_YELLOW)
+	if _modal_is_ccb:
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var xb := Button.new()
 	xb.text = "[Esc] 关闭"
@@ -423,6 +495,8 @@ func _open_modal(title: String, min_w := 560, min_h := 340) -> VBoxContainer:
 	xb.pressed.connect(_close_modal)
 	hrow.add_child(xb)
 	col.add_child(VUI.divider(VUI.BORDER))
+	if _modal_is_ccb:
+		return VUI.add_window_body(self, _modal_panel, col, 8, _modal_key_help)
 	return col
 
 
@@ -511,7 +585,7 @@ func _open_world_actions_modal(widx: int) -> void:
 	if widx < 0 or widx >= worlds.size():
 		return
 	var w: Dictionary = worlds[widx]
-	var col := _open_modal("世界管理：%s" % str(w.get("name", "")), 460, 240)
+	var col := _open_modal("世界管理：%s" % str(w.get("name", "")), 460, 240, str(w.get("pack", "cataclysm")))
 	var ptag := "大灾变 CCB 原版" if str(w.get("pack", "cataclysm")) == "cataclysm" else "沧溟修真"
 	VUI.mk_lbl(col, "核心包：%s  |  种子：%d  |  城镇规模：%d  |  怪物倍率：%.1fx" % [
 		ptag, int(w.get("seed", 0)), int(w.get("city_size", 8)), float(w.get("monster_rate", 1.0))
@@ -659,7 +733,7 @@ func _open_motd_modal() -> void:
 
 
 func _open_help_modal() -> void:
-	var col := _open_modal("大灾变 CCB 原版按键帮助", 680, 440)
+	var col := _open_modal("大灾变 CCB 原版按键帮助", 680, 440, "", true)
 	var txt := """移动与等待：方向键 / 小键盘 1-9 / h j k l y u b n 移动；. 或 5 等待一回合；| 等待指定时间；$ 睡觉
 物品与装备：i 双栏背包；g / , 多选拾取；/ 双栏高级物品管理；w 手持；W 穿戴；T 脱下；+ 衣物分层管理；d 丢弃；E 饮食服药；a 激活使用；R 阅读
 战斗与尸体：撞击丧尸近战；s 砸碎家具/捣烂尸体；B 解剖尸体（原版 harvest 表）；! 开关安全模式；\" 切换走/跑/潜行
@@ -697,12 +771,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if not _sub_items.is_empty():
 			sub_idx = posmod(sub_idx - 1, _sub_items.size())
 			_refresh_sub_highlight()
+			_popup_scroll.ensure_control_visible(_sub_buttons[sub_idx])
 		get_viewport().set_input_as_handled()
 		return
 	if pk == KEY_DOWN or pk == KEY_J:
 		if not _sub_items.is_empty():
 			sub_idx = posmod(sub_idx + 1, _sub_items.size())
 			_refresh_sub_highlight()
+			_popup_scroll.ensure_control_visible(_sub_buttons[sub_idx])
 		get_viewport().set_input_as_handled()
 		return
 	if pk == KEY_ENTER or pk == KEY_KP_ENTER:
