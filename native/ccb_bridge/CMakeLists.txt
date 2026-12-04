@@ -299,6 +299,7 @@ add_library(ccb_bridge SHARED
     bridge_tileset_options.cpp
     bridge_world_snapshot.cpp
     bridge_render3d.cpp
+    bridge_inventory.cpp
     platform_color.cpp
     platform_curses.cpp
     platform_imgui.cpp

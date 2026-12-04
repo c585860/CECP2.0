@@ -7,6 +7,7 @@
 #include <godot_cpp/variant/rect2i.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -59,6 +60,9 @@ struct BridgeFuncs {
     int (*ccb_copy_scene3d_snapshot)(
         CcbScene3DHeader *, CcbScene3DItem *, int,
         char *, int, CcbScene3DLight *, int) = nullptr;
+    uint64_t (*ccb_get_hud_inv_generation)(void) = nullptr;
+    int (*ccb_copy_hud_inv_json)(char *, int) = nullptr;
+    void (*ccb_push_inv_action)(int, uint64_t, uint64_t, int, int, int, int) = nullptr;
     bool loaded = false;
 };
 
@@ -147,6 +151,9 @@ bool ensure_bridge_loaded(std::string &err_out) {
     ok &= resolve_sym(mod, "ccb_copy_looks_like_table", g_bridge.ccb_copy_looks_like_table);
     ok &= resolve_sym(mod, "ccb_set_render3d_mode", g_bridge.ccb_set_render3d_mode);
     ok &= resolve_sym(mod, "ccb_copy_scene3d_snapshot", g_bridge.ccb_copy_scene3d_snapshot);
+    resolve_sym(mod, "ccb_get_hud_inv_generation", g_bridge.ccb_get_hud_inv_generation);
+    resolve_sym(mod, "ccb_copy_hud_inv_json", g_bridge.ccb_copy_hud_inv_json);
+    resolve_sym(mod, "ccb_push_inv_action", g_bridge.ccb_push_inv_action);
     if (!ok) {
         FreeLibrary(mod);
         err_out = "Missing exported symbol(s) in ccb_bridge.dll";
@@ -1043,6 +1050,44 @@ godot::Dictionary CcbEngine::get_looks_like_map() const {
     return res;
 }
 
+int64_t CcbEngine::get_hud_inv_generation() const {
+    if (!g_bridge.loaded || !g_bridge.ccb_get_hud_inv_generation) {
+        return 0;
+    }
+    return static_cast<int64_t>(g_bridge.ccb_get_hud_inv_generation());
+}
+
+godot::String CcbEngine::poll_hud_inv_json() {
+    if (!g_bridge.loaded || !g_bridge.ccb_copy_hud_inv_json) {
+        return godot::String();
+    }
+    const int needed = g_bridge.ccb_copy_hud_inv_json(nullptr, 0);
+    if (needed <= 0) {
+        return godot::String();
+    }
+    if (static_cast<int>(hud_inv_buf_.size()) < needed + 256) {
+        hud_inv_buf_.resize(static_cast<size_t>(needed) + 1024u);
+    }
+    const int copied = g_bridge.ccb_copy_hud_inv_json(hud_inv_buf_.data(), static_cast<int>(hud_inv_buf_.size()));
+    if (copied <= 0) {
+        return godot::String();
+    }
+    return godot::String::utf8(hud_inv_buf_.data(), copied);
+}
+
+void CcbEngine::send_inv_action(int action_kind, const godot::String &item_handle_str,
+                                const godot::String &dst_container_str, int dst_pocket_idx,
+                                int dst_dx, int dst_dy, int dst_veh_part_idx) {
+    if (!g_bridge.loaded || !g_bridge.ccb_push_inv_action) {
+        return;
+    }
+    const godot::CharString ih_utf8 = item_handle_str.utf8();
+    const godot::CharString dc_utf8 = dst_container_str.utf8();
+    const uint64_t ih = (ih_utf8.length() > 0) ? std::strtoull(ih_utf8.get_data(), nullptr, 10) : 0ULL;
+    const uint64_t dc = (dc_utf8.length() > 0) ? std::strtoull(dc_utf8.get_data(), nullptr, 10) : 0ULL;
+    g_bridge.ccb_push_inv_action(action_kind, ih, dc, dst_pocket_idx, dst_dx, dst_dy, dst_veh_part_idx);
+}
+
 void CcbEngine::_bind_methods() {
     using namespace godot;
     ClassDB::bind_method(D_METHOD("load_library"), &CcbEngine::load_library);
@@ -1077,6 +1122,9 @@ void CcbEngine::_bind_methods() {
     ClassDB::bind_method(D_METHOD("synthesize_ambience_loop_pcm", "layer_id"), &CcbEngine::synthesize_ambience_loop_pcm);
     ClassDB::bind_method(D_METHOD("get_tileset_config"), &CcbEngine::get_tileset_config);
     ClassDB::bind_method(D_METHOD("get_looks_like_map"), &CcbEngine::get_looks_like_map);
+    ClassDB::bind_method(D_METHOD("get_hud_inv_generation"), &CcbEngine::get_hud_inv_generation);
+    ClassDB::bind_method(D_METHOD("poll_hud_inv_json"), &CcbEngine::poll_hud_inv_json);
+    ClassDB::bind_method(D_METHOD("send_inv_action", "action_kind", "item_handle", "dst_container", "dst_pocket_idx", "dst_dx", "dst_dy", "dst_veh_part_idx"), &CcbEngine::send_inv_action);
 }
 
 } // namespace cangling
