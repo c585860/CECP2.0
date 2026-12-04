@@ -570,6 +570,26 @@ CCB_API int      ccb_copy_scene3d_snapshot(
     char *out_strings, int max_strings_bytes,
     CcbScene3DLight *out_lights, int max_lights);
 
+// Live HUD + Spatial Inventory/Container Tree & Atomic Transfer API
+#define CCB_INV_ACT_TRANSFER_POCKET 1
+#define CCB_INV_ACT_DROP_GROUND     2
+#define CCB_INV_ACT_WIELD           3
+#define CCB_INV_ACT_WEAR            4
+#define CCB_INV_ACT_TAKEOFF         5
+#define CCB_INV_ACT_TRANSFER_VEH    6
+#define CCB_INV_ACT_REFRESH         7
+
+CCB_API uint64_t ccb_get_hud_inv_generation(void);
+CCB_API int      ccb_copy_hud_inv_json(char *out_buf, int max_bytes);
+CCB_API void     ccb_push_inv_action(
+    int action_kind,
+    uint64_t item_handle,
+    uint64_t dst_container_handle,
+    int dst_pocket_idx,
+    int dst_dx,
+    int dst_dy,
+    int dst_veh_part_idx);
+
 #ifdef __cplusplus
 }
 #endif

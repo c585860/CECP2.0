@@ -55,6 +55,12 @@ public:
     godot::Dictionary get_tileset_config() const;
     godot::Dictionary get_looks_like_map() const;
 
+    int64_t get_hud_inv_generation() const;
+    godot::String poll_hud_inv_json();
+    void send_inv_action(int action_kind, const godot::String &item_handle_str,
+                         const godot::String &dst_container_str, int dst_pocket_idx,
+                         int dst_dx, int dst_dy, int dst_veh_part_idx);
+
     static void shutdown_global_bridge();
 
 protected:
@@ -78,6 +84,7 @@ private:
     std::vector<CcbScene3DItem> scene3d_items_buf_;
     std::vector<char> scene3d_str_buf_;
     std::vector<CcbScene3DLight> scene3d_lights_buf_;
+    std::vector<char> hud_inv_buf_;
 };
 
 } // namespace cangling

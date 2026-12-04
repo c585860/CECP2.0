@@ -299,6 +299,24 @@ void BridgeState::publish_frame() {
     if (preview.valid) {
         preview.valid = front_imgui_root() == preview.owner_window;
     }
+    const bool force_inv = force_inv_refresh.exchange(false, std::memory_order_acq_rel);
+    bool captured_hud_inv = false;
+    uint64_t next_inv_gen = hud_inv_generation.load(std::memory_order_relaxed);
+    if (hdr.in_game != 0) {
+        if (captured_world || force_inv || !last_hud_inv_valid) {
+            if (capture_hud_inv_snapshot(work_hud_inv_json)) {
+                next_inv_gen += 1;
+                last_hud_inv_valid = true;
+                captured_hud_inv = true;
+            }
+        }
+    } else if (last_hud_inv_valid) {
+        last_hud_inv_valid = false;
+        work_hud_inv_json = "{\"valid\":false}";
+        next_inv_gen += 1;
+        captured_hud_inv = true;
+    }
+
     const bool preview_changed =
         !craft_preview_matches( preview, published_preview );
     const bool term_changed =
@@ -323,7 +341,7 @@ void BridgeState::publish_frame() {
         (!work_cells.empty() && std::memcmp(published_term.cells.data(), work_cells.data(),
                                             work_cells.size() * sizeof(CcbTermCell)) != 0);
 
-    if (!term_changed && !captured_world && !captured_3d && !force_w && generation.load(std::memory_order_relaxed) > 0) {
+    if (!term_changed && !captured_world && !captured_3d && !captured_hud_inv && !force_w && generation.load(std::memory_order_relaxed) > 0) {
         return;
     }
     const uint64_t next_gen = term_changed
@@ -349,6 +367,10 @@ void BridgeState::publish_frame() {
             world_generation.store(next_wgen, std::memory_order_release);
         } else if (!hdr.in_game) {
             published_world.header.valid = 0;
+        }
+        if (captured_hud_inv) {
+            std::swap(published_hud_inv_json, work_hud_inv_json);
+            hud_inv_generation.store(next_inv_gen, std::memory_order_release);
         }
         if (captured_3d) {
             std::swap(published_scene3d, work_scene3d);
