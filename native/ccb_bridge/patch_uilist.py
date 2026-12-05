@@ -200,6 +200,53 @@ text = replace_exact(
     "vertical_window_padding",
 )
 
+# The creator has two independent states: the row being browsed and an
+# already-applied choice. Keep the marker out of the name used by filtering.
+text = replace_exact(text, '#include "uilist.h"', '#include "uilist.h"\n#include "creator_view.hpp"', "creator_snapshot")
+text = replace_exact(text, "    ret_act = ctxt.handle_input( timeout );\n    const input_event event = ctxt.get_raw_input();",
+                     """    const std::string named = ccb_bridge::take_creator_list_action( this );
+    ret_act = named.empty() ? ctxt.handle_input( timeout ) : named;
+    const input_event event = named.empty() ? ctxt.get_raw_input() : input_event();""", "creator_named_list_input")
+text = replace_exact(text, "    float entry_height = ImGui::GetTextLineHeightWithSpacing();",
+                     """    const bool creator = parent.input_category == "CHARACTER_CREATOR";
+    if( creator ) {
+        const auto &categories = parent.categories;
+        ccb_bridge::stage_creator_list( ImGui::GetCurrentWindow()->RootWindow->ID, parent, parent.fentries,
+             parent.current_category < categories.size() ? categories[parent.current_category].second : "" );
+    }
+    float entry_height = ImGui::GetTextLineHeightWithSpacing();""", "creator_list")
+text = replace_exact(text, "                        if( entry.hotkey.has_value() ) {",
+                     """                        const bool applied = creator && !entry.extratxt.txt.empty();
+                        if( applied && !entry.txt.empty() ) {
+                            cataimgui::draw_colored_text( entry.extratxt.txt, ( is_selected || is_hovered ) ? c_light_green : entry.text_color );
+                        } else if( entry.hotkey.has_value() ) {""", "creator_checkmark")
+# Use the list's cached, unformatted text when the renderer supplies the
+# highlight. Assigning it through a reference to entry.txt erased color tags
+# just by browsing and made later redraws depend on the previous hover path.
+text = replace_exact(text, """                        std::string &str1 = entry.txt;
+                        std::string &str2 = entry.ctxt;
+                        nc_color color = entry.enabled || entry.force_color ? entry.text_color : parent.disabled_color;
+                        if( is_selected || is_hovered ) {
+                            str1 = entry._txt_nocolor();
+                            str2 = entry._ctxt_nocolor();
+                            color = parent.hilight_color;
+                        }""",
+                     """                        const bool highlighted = is_selected || is_hovered;
+                        const bool plain = applied || highlighted;
+                        const std::string &str1 = plain ? entry._txt_nocolor() : entry.txt;
+                        const std::string &str2 = plain ? entry._ctxt_nocolor() : entry.ctxt;
+                        nc_color color = entry.enabled || entry.force_color ? entry.text_color : parent.disabled_color;
+                        if( applied ) {
+                            color = highlighted ? c_light_green : entry.text_color;
+                        } else if( highlighted ) {
+                            color = parent.hilight_color;
+                        }""", "creator_focus_color")
+text = replace_exact(text, "    calculated_hotkey_width = 0.0;\n    calculated_label_width = 0.0;\n    calculated_secondary_width = 0.0;\n    for",
+                     """    calculated_hotkey_width = input_category == "CHARACTER_CREATOR" ? 2.0f : 0.0f;
+    calculated_label_width = 0.0;
+    calculated_secondary_width = 0.0;
+    for""", "creator_marker_column")
+
 dst_path.parent.mkdir(parents=True, exist_ok=True)
 if not dst_path.exists() or dst_path.read_text(encoding="utf-8") != text:
     dst_path.write_text(text, encoding="utf-8")

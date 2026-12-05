@@ -1,5 +1,6 @@
 #include "bridge_state.hpp"
 #include "bridge_window_layers.hpp"
+#include "creator_view.hpp"
 
 #include "avatar.h"
 #include "game.h"
@@ -301,7 +302,9 @@ void BridgeState::publish_frame() {
     }
     const bool preview_changed =
         !craft_preview_matches( preview, published_preview );
+    auto creator = current_creator_view(front_imgui_root());
     const bool term_changed =
+        creator != published_creator ||
         preview_changed ||
         (published_term.windows.size() != work_windows.size()) ||
         (!work_windows.empty() && std::memcmp(published_term.windows.data(), work_windows.data(),
@@ -342,6 +345,7 @@ void BridgeState::publish_frame() {
                             work_cells.size() * sizeof(CcbTermCell));
             }
             published_preview = preview;
+            published_creator = std::move(creator);
             generation.store(next_gen, std::memory_order_release);
         }
         if (captured_world) {
