@@ -18,6 +18,7 @@ const CraftPreview = preload("res://scripts/ccb_native/ccb_craft_preview.gd")
 const GpuViewport = preload("res://scripts/ccb_native/ccb_gpu_viewport.gd")
 const Viewport3D = preload("res://scripts/ccb_native/ccb_viewport_3d.gd")
 const NativeMinimap = preload("res://scripts/ccb_native/ccb_native_minimap.gd")
+const WindowManager = preload("res://scripts/ccb_native/ccb_window_manager.gd")
 const CombatAudio = preload("res://scripts/ccb_native/ccb_combat_audio.gd")
 const Tiles = preload("res://scripts/undead_tiles.gd")
 
@@ -111,6 +112,7 @@ var _craft_preview: CraftPreview
 var _creator: CreatorView
 var _launcher_scale_size := Vector2i.ZERO
 var _minimap: NativeMinimap
+var _win_mgr: WindowManager
 var _menu_credits_panel: PanelContainer
 var _combat_audio: CombatAudio
 var _loading_overlay: ColorRect
@@ -118,6 +120,7 @@ var _loading_tex_rect: TextureRect
 var _loading_tip_lbl: Label
 var _loading_prog_bar: Control
 var _loading_lbl: Label
+var _desktop_btn: HostToolbar.ActionButton
 var _mode3d_btn: HostToolbar.ActionButton
 var _same_lvl_btn: HostToolbar.ActionButton
 var _dither_btn: HostToolbar.ActionButton
@@ -212,6 +215,11 @@ func build(font: Font) -> void:
 	_minimap = NativeMinimap.new()
 	_canvas_root.add_child(_minimap)
 
+	# Modular CCB-style Free-Floating Desktop & Mode B Spatial Organizer Backpack (F5 / F6)
+	_win_mgr = WindowManager.new()
+	_canvas_root.add_child(_win_mgr)
+	_win_mgr.setup(_ui_font, resolve_ccb_user_dir())
+
 	# Polyphonic firearm audio.
 	_combat_audio = CombatAudio.new()
 	add_child(_combat_audio)
@@ -286,6 +294,8 @@ func build(font: Font) -> void:
 func _build_host_toolbar() -> void:
 	_top_bar_panel = HostToolbar.new()
 	add_child(_top_bar_panel)
+	_top_bar_panel.add_action("整理背包", open_backpack_organizer, "F5")
+	_desktop_btn = _top_bar_panel.add_action("自由窗口: 关", toggle_desktop_mode, "F6")
 	_mode3d_btn = _top_bar_panel.add_action("视角: 2D", toggle_render_3d, "F7")
 	_same_lvl_btn = _top_bar_panel.add_action("同层: 关", toggle_3d_same_level)
 	_dither_btn = _top_bar_panel.add_action("透视: 开", toggle_3d_cursor_dither)
@@ -375,6 +385,9 @@ func activate() -> bool:
 	_compute_grid_size()
 	var base_dir := resolve_ccb_root()
 	var user_dir := resolve_ccb_user_dir()
+	if _win_mgr != null:
+		_win_mgr.set_engine(engine)
+		_win_mgr.set_user_dir(user_dir)
 
 	visible = true
 	active = true
@@ -443,6 +456,8 @@ func _update_idle_fps_throttle(delta: float) -> void:
 	var busy := false
 	if _loading_active or _loading_overlay.visible:
 		busy = true
+	elif _win_mgr != null and _win_mgr.desktop_enabled and _win_mgr._drag_active:
+		busy = true
 	elif _render_3d and _view_3d != null and _view_3d.has_high_fps_activity():
 		busy = true
 	elif (not _render_3d) and _gpu_view != null and _gpu_view.has_high_fps_activity():
@@ -465,6 +480,11 @@ func deactivate_to_launcher() -> void:
 	active = false
 	_restore_launcher_scale()
 	visible = false
+	if _win_mgr != null:
+		_win_mgr.set_desktop_enabled(false)
+		_sync_desktop_btn()
+	if _term_overlay != null:
+		_term_overlay.set_suppress_outside_rect(Rect2i())
 	if _craft_preview != null:
 		_craft_preview.clear_preview()
 	if not _fps_throttle_disabled:
@@ -699,14 +719,23 @@ func _on_resized() -> void:
 	_sync_terrain_rect()
 
 
+func _is_detached_desktop_map() -> bool:
+	return _win_mgr != null and _win_mgr.desktop_enabled and _has_terrain and _terrain_unoccluded and _use_tiles
+
+
 func _sync_terrain_rect() -> void:
 	if not _use_tiles or not _has_terrain or _last_terrain_rect.size.x <= 0 or _last_terrain_rect.size.y <= 0:
 		_gpu_view.visible = false
 		if _view_3d != null:
 			_view_3d.visible = false
+		if _term_overlay != null:
+			_term_overlay.set_suppress_outside_rect(Rect2i())
 		return
-	var px_pos := Vector2(float(_last_terrain_rect.position.x * _cell_w), float(_last_terrain_rect.position.y * _cell_h))
-	var px_size := Vector2(float(_last_terrain_rect.size.x * _cell_w), float(_last_terrain_rect.size.y * _cell_h))
+	var full_bleed := _is_detached_desktop_map()
+	if _term_overlay != null:
+		_term_overlay.set_suppress_outside_rect(_last_terrain_rect if full_bleed else Rect2i())
+	var px_pos := Vector2.ZERO if full_bleed else Vector2(float(_last_terrain_rect.position.x * _cell_w), float(_last_terrain_rect.position.y * _cell_h))
+	var px_size := _canvas_root.size if (full_bleed and _canvas_root != null and _canvas_root.size.x > 64.0) else Vector2(float(_last_terrain_rect.size.x * _cell_w), float(_last_terrain_rect.size.y * _cell_h))
 	_gpu_view.position = px_pos
 	_gpu_view.size = px_size
 	if _view_3d != null:
@@ -746,6 +775,42 @@ func set_render_3d_enabled(enabled: bool) -> void:
 
 func toggle_render_3d() -> void:
 	set_render_3d_enabled(not _render_3d)
+
+
+func _sync_desktop_btn() -> void:
+	if _desktop_btn != null and _win_mgr != null:
+		_desktop_btn.set_caption("自由窗口: 开" if _win_mgr.desktop_enabled else "自由窗口: 关")
+
+
+func toggle_desktop_mode() -> void:
+	if _win_mgr == null:
+		return
+	_win_mgr.toggle_desktop_mode()
+	_win_mgr.sync_visibility_for_modal(_has_terrain and _terrain_unoccluded)
+	_sync_desktop_btn()
+	_sync_terrain_rect()
+	if _win_mgr.is_minimap_window_active():
+		_minimap.visible = false
+		_win_mgr.update_minimap_from_world(_last_wsnap)
+	elif _has_terrain and _use_tiles and _terrain_unoccluded:
+		_minimap.update_minimap(_last_wsnap, Rect2(_gpu_view.position, _gpu_view.size))
+	_note_activity()
+
+
+func open_backpack_organizer() -> void:
+	if _win_mgr == null:
+		return
+	if _win_mgr.desktop_enabled and not _win_mgr._bag_windows.is_empty():
+		_win_mgr.set_desktop_enabled(false)
+	else:
+		_win_mgr.open_backpack_organizer()
+		_win_mgr.sync_visibility_for_modal(_has_terrain and _terrain_unoccluded)
+		if _win_mgr.is_minimap_window_active():
+			_minimap.visible = false
+			_win_mgr.update_minimap_from_world(_last_wsnap)
+	_sync_desktop_btn()
+	_sync_terrain_rect()
+	_note_activity()
 
 
 func toggle_3d_same_level() -> void:
@@ -917,10 +982,13 @@ func _process(delta: float) -> void:
 			if _menu_credits_panel != null:
 				var on_main_menu := not blocking and (not bool(term_frame.get("in_game", false))) and (not _has_terrain) and _is_opening_main_menu(term_frame)
 				_menu_credits_panel.visible = on_main_menu
+			var prev_unocc := _terrain_unoccluded
 			if _has_terrain and _use_tiles and not blocking:
 				_terrain_unoccluded = _is_terrain_corner_unoccluded(term_frame)
 			else:
 				_terrain_unoccluded = false
+			if _terrain_unoccluded != prev_unocc:
+				_sync_terrain_rect()
 
 	if _has_terrain and _use_tiles:
 		if not _looks_like_loaded and engine.has_method("get_looks_like_map"):
@@ -956,7 +1024,11 @@ func _process(delta: float) -> void:
 					_view_3d.visible = false
 
 		var ter_px := Rect2(_gpu_view.position, _gpu_view.size)
-		if _terrain_unoccluded:
+		if _win_mgr != null:
+			_win_mgr.sync_visibility_for_modal(_terrain_unoccluded)
+			if _terrain_unoccluded:
+				_win_mgr.update_minimap_from_world(_last_wsnap)
+		if _terrain_unoccluded and (_win_mgr == null or not _win_mgr.is_minimap_window_active()):
 			_minimap.update_minimap(_last_wsnap, ter_px)
 		else:
 			_minimap.visible = false
@@ -967,6 +1039,8 @@ func _process(delta: float) -> void:
 		if _view_3d != null:
 			_view_3d.visible = false
 		_minimap.visible = false
+		if _win_mgr != null:
+			_win_mgr.sync_visibility_for_modal(false)
 	_update_idle_fps_throttle(delta)
 
 
@@ -1028,6 +1102,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return # Godot controls own pointer hit testing while the creator is in front.
 
+	if _win_mgr != null and _win_mgr.handle_host_input(event):
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventKey:
 		var kev: InputEventKey = event
 		var key := kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
@@ -1051,6 +1129,16 @@ func _input(event: InputEvent) -> void:
 		# F12 returns cleanly to the Core Pack Launcher (so user can switch to Cangming anytime)
 		if kev.keycode == KEY_F12:
 			deactivate_to_launcher()
+			get_viewport().set_input_as_handled()
+			return
+		# F5 toggles Mode B Spatial Organizer Backpack (equip + backpack tray + ground tray)
+		if kev.keycode == KEY_F5 and _has_terrain and _terrain_unoccluded:
+			open_backpack_organizer()
+			get_viewport().set_input_as_handled()
+			return
+		# F6 toggles Modular CCB Free-Floating Multi-Window Desktop Mode
+		if kev.keycode == KEY_F6 and _has_terrain and _terrain_unoccluded:
+			toggle_desktop_mode()
 			get_viewport().set_input_as_handled()
 			return
 		# F7 toggles Godot 3D rendering mode (driven by CCB's multi-Z 3D logic!)
@@ -1138,6 +1226,9 @@ func _input(event: InputEvent) -> void:
 		# Allow top host bar clicks to pass through normally
 		if not _term_overlay.creator_dialog_only and _mouse_on_toolbar(mouse_pos) and not _orbit_rmb_down and not held:
 			return
+		# Allow clicks/drags/scrolls on floating desktop windows & spatial trays without clicking through to CCB
+		if _win_mgr != null and _win_mgr.has_pointer_capture(mouse_pos) and not _orbit_rmb_down and not held:
+			return
 		if _loading_overlay.visible:
 			get_viewport().set_input_as_handled()
 			return
@@ -1218,6 +1309,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if not _term_overlay.creator_dialog_only and _mouse_on_toolbar(mouse_pos):
 			return
+		if _win_mgr != null and _win_mgr.has_pointer_capture(mouse_pos):
+			return
 		var terminal_cell: Vector2i = _term_overlay.cell_at_viewport_position(mouse_pos)
 		if _term_overlay.modal_rect.has_area() and not _term_overlay.modal_contains(terminal_cell):
 			terminal_cell = Vector2i(-1, -1)
@@ -1285,10 +1378,11 @@ func _mouse_on_toolbar(viewport_pos: Vector2) -> bool:
 
 
 func _is_mouse_on_map(terminal_cell: Vector2i) -> bool:
-	if _term_overlay.modal_rect.has_area() or not _has_terrain or not _use_tiles or not _terrain_unoccluded or not _last_terrain_rect.has_point(terminal_cell):
+	if _term_overlay.modal_rect.has_area() or not _has_terrain or not _use_tiles or not _terrain_unoccluded:
 		return false
-	if not _term_overlay.is_terrain_cell(terminal_cell):
-		return false
+	if not _is_detached_desktop_map():
+		if not _last_terrain_rect.has_point(terminal_cell) or not _term_overlay.is_terrain_cell(terminal_cell):
+			return false
 	return (_view_3d != null and _view_3d.visible) if _render_3d else _gpu_view.visible
 
 

@@ -28,6 +28,7 @@ struct CreatorSession {
 };
 struct CreatorCommand { std::string action; int index; int tab; uint64_t generation; };
 std::optional<CreatorCommand> take_creator_command();
+bool browse_creator_row(uilist &menu, int row);
 void queue_creator_list_action(const uilist *menu, std::string action);
 std::string take_creator_list_action(const uilist *menu);
 }

@@ -221,6 +221,21 @@ input_event input_manager::get_input_event(const keyboard_mode /*preferred_keybo
             }
             continue;
         }
+        if (ev.kind == ccb_bridge::HostEventKind::InvAction) {
+            ccb_bridge::execute_inv_action(ev);
+            st.force_world_refresh.store(true, std::memory_order_release);
+            st.force_inv_refresh.store(true, std::memory_order_release);
+            ui_manager::redraw();
+            st.publish_frame();
+            if (input_timeout == 0) {
+                previously_pressed_key = 0;
+                input_event timeout_ev;
+                timeout_ev.type = input_event_t::timeout;
+                input_replay::on_record(timeout_ev);
+                return timeout_ev;
+            }
+            continue;
+        }
         if (ev.kind == ccb_bridge::HostEventKind::Resize) {
             ccb_bridge::apply_host_resize(ev.cols, ev.rows);
             if (input_timeout == 0) {

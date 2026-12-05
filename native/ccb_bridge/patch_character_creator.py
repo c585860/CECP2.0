@@ -210,12 +210,14 @@ edit("    while( !cc_uistate.finished_character_creator ) {", """
 edit("        if( !cc_uistate.top_bar_button_action.empty() ) {", """        if( const auto cmd = ccb_bridge::take_creator_command();
             cmd && cmd->tab == cc_uistate.selected_tab ) {
             const auto list = get_current_tab_uilist();
-            if( cmd->action == "TAB" && cmd->index >= 0 && cmd->index < CHARACTER_CREATOR_TAB_COUNT ) {
+            if( cmd->action == "TAB" && cmd->index >= 0 && cmd->index < CHARACTER_CREATOR_TAB_COUNT &&
+                cmd->index != cc_uistate.selected_tab ) {
                 cc_uistate.selected_tab = static_cast<character_creator_tab>( cmd->index );
                 upon_switching_tab();
-            } else if( ( cmd->action == "BROWSE" || cmd->action == "ACTIVATE" ) && list && cmd->index >= 0 ) {
-                list->scrollby( uilist::scroll_amount::abs( cmd->index ) );
-                if( cmd->action == "ACTIVATE" ) cc_uistate.top_bar_button_action = "CONFIRM";
+            } else if( ( cmd->action == "BROWSE" || cmd->action == "ACTIVATE" ) && list ) {
+                if( ccb_bridge::browse_creator_row( *list, cmd->index ) && cmd->action == "ACTIVATE" ) {
+                    cc_uistate.top_bar_button_action = "CONFIRM";
+                }
             } else if( list && ( cmd->action == "UILIST.LEFT" || cmd->action == "UILIST.RIGHT" ||
                                  cmd->action == "UILIST.FILTER" ) ) {
                 ccb_bridge::queue_creator_list_action( list.get(), cmd->action );

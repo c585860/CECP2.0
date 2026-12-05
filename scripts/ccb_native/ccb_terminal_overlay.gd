@@ -19,6 +19,7 @@ var cells := PackedByteArray()
 var cursor := Vector2i(-1, -1)
 var has_terrain := false
 var cutout_enabled := true
+var suppress_outside_rect := Rect2i()
 var ui_font: Font
 var text_size := 16
 var font_baseline := 16.0
@@ -76,6 +77,12 @@ func _get_cached_glyph(cp: int) -> String:
 func set_cutout_enabled(enabled: bool) -> void:
 	if cutout_enabled != enabled:
 		cutout_enabled = enabled
+		queue_redraw()
+
+
+func set_suppress_outside_rect(r: Rect2i) -> void:
+	if suppress_outside_rect != r:
+		suppress_outside_rect = r
 		queue_redraw()
 
 
@@ -333,7 +340,9 @@ func _draw_cells(region: Rect2i) -> void:
 	for x in range(region.position.x, region.end.x):
 		glyph_x[x] = (roundf(float(x) * cw * sx + screen.origin.x) - screen.origin.x) / sx
 
-	# Pass 1: Batched horizontal background runs (skipping terrain cutout cells!)
+	var use_suppress := cutout_enabled and has_terrain and not modal_rect.has_area() and suppress_outside_rect.has_area()
+
+	# Pass 1: Batched horizontal background runs (skipping terrain cutout & detached sidebar cells!)
 	for y in range(region.position.y, region.end.y):
 		var py := float(y) * ch
 		var row_base := y * cols * CELL_STRIDE
@@ -342,7 +351,7 @@ func _draw_cells(region: Rect2i) -> void:
 		for x in range(region.position.x, region.end.x):
 			var off := row_base + x * CELL_STRIDE
 			var flags := cells.decode_u8(off + 13)
-			if cutout_enabled and (flags & FLAG_TERRAIN) != 0:
+			if (cutout_enabled and (flags & FLAG_TERRAIN) != 0) or (use_suppress and not suppress_outside_rect.has_point(Vector2i(x, y))):
 				if run_start >= 0:
 					draw_rect(Rect2(float(run_start) * cw, py, float(x - run_start) * cw, ch), _cell_background(run_bg))
 					run_start = -1
@@ -379,7 +388,7 @@ func _draw_cells(region: Rect2i) -> void:
 			var flags := cells.decode_u8(off + 13)
 			if (flags & FLAG_CONT) != 0:
 				continue
-			if cutout_enabled and (flags & FLAG_TERRAIN) != 0:
+			if (cutout_enabled and (flags & FLAG_TERRAIN) != 0) or (use_suppress and not suppress_outside_rect.has_point(Vector2i(x, y))):
 				if run_x >= 0:
 					draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 					ds_calls += 1

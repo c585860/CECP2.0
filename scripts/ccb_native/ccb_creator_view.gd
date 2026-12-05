@@ -114,7 +114,7 @@ func present(frame: Dictionary, has_dialog: bool) -> void:
 		_build_header()
 	if previous_list != listing or previous.get("focused") != page.focused:
 		_update_rows()
-		if previous_list.get("filter") != listing.get("filter") or previous_list.get("category") != listing.get("category"):
+		if previous_list.get("filter") != listing.get("filter") or previous_list.get("category") != listing.get("category") or _list_count(previous_list) != _list_count(listing):
 			_build_list_header()
 	var summary_changed: bool = page.has("summary") and (previous.get("summary") != page.summary or _header_changed(previous))
 	if summary_changed or previous.get("lines") != page.lines or previous.get("title") != page.title or previous.get("profession") != page.profession or previous.get("cost") != page.get("cost"):
@@ -400,15 +400,17 @@ func _build_menu(parent: Control) -> void:
 	_menu_item(popup, _zh("Keybindings", "键位帮助"), "HELP_KEYBINDINGS")
 	popup.id_pressed.connect(func(i): command.emit(menu_actions[i], -1))
 
+func _list_count(data: Dictionary) -> String:
+	var total := int(data.get("total", 0))
+	return str(total) if str(data.get("filter", "")).is_empty() else "%d/%d" % [data.get("rows", []).size(), total]
+
 func _build_list_header() -> void:
 	_clear(list_header)
 	var head := _row(_margin(list_header, 20, 0), 53, 8)
 	_label(head, page.list, WHITE, 17, medium)
 	_fill(head)
 	var filter := str(listing.get("filter", ""))
-	var total := int(listing.get("total", 0))
-	var count := str(total) if filter.is_empty() else "%d/%d" % [listing.get("rows", []).size(), total]
-	_label(head, count + _zh(" items", " 项"), MUTED, 13)
+	_label(head, _list_count(listing) + _zh(" items", " 项"), MUTED, 13)
 	_line(list_header)
 	var cat := str(listing.get("category", ""))
 	if not cat.is_empty():

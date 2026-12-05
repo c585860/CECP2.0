@@ -125,6 +125,16 @@ std::optional<CreatorCommand> take_creator_command() {
     return std::nullopt;
 }
 
+bool browse_creator_row(uilist &menu, int row) {
+    if (&menu != list_menu || row < 0 || static_cast<size_t>(row) >= cached_rows.size()) return false;
+    const int index = cached_rows[row].index;
+    if (index < 0 || static_cast<size_t>(index) >= menu.entries.size()) return false;
+    if (!menu.entries[index].enabled && !menu.hilight_disabled) return false;
+    // Native scrolling may skip disabled rows. Only the clicked entry may be activated.
+    menu.scrollby(uilist::scroll_amount::abs(row));
+    return menu.selected == index;
+}
+
 extern "C" CCB_API int ccb_copy_creator_v2(uint64_t gen, char *dst, int capacity, int *active, uint32_t *dialog) {
     auto &st = state();
     std::lock_guard<std::mutex> lock(st.snap_mtx);

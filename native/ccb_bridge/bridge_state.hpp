@@ -36,6 +36,7 @@ enum class HostEventKind {
     Mouse,
     Resize,
     Refresh3D,
+    InvAction,
     Shutdown
 };
 
@@ -52,6 +53,13 @@ struct HostEvent {
     int wheel = 0;
     int cols = 0;
     int rows = 0;
+    int inv_action_kind = 0;
+    uint64_t inv_item_handle = 0;
+    uint64_t inv_dst_container = 0;
+    int inv_dst_pocket = -1;
+    int inv_dst_dx = 0;
+    int inv_dst_dy = 0;
+    int inv_dst_veh_part = -1;
 };
 
 struct TermSnapshot {
@@ -90,9 +98,11 @@ struct BridgeState {
     std::atomic<uint64_t> world_generation{0};
     std::atomic<int> map_zoom_steps{0};
     std::atomic<uint64_t> scene3d_generation{0};
+    std::atomic<uint64_t> hud_inv_generation{0};
     std::atomic<int> capture_rad_x{22};
     std::atomic<int> capture_rad_y{16};
     std::atomic<bool> force_world_refresh{false};
+    std::atomic<bool> force_inv_refresh{false};
 
     std::mutex status_mtx;
     std::string status_message = "idle";
@@ -163,6 +173,12 @@ struct BridgeState {
     Scene3DSnapshot published_scene3d;
     WorldSnapshot work_world;
     Scene3DSnapshot work_scene3d;
+    std::string published_hud_inv_json;
+    std::string work_hud_inv_json;
+    bool last_hud_inv_valid = false;
+    uint64_t inv_feedback_seq = 0;
+    bool inv_feedback_ok = true;
+    std::string inv_feedback_msg;
 
     // Worker-thread change detection signatures (skip full 2D/3D world recapture during menu/sidebar-only updates!)
     uint64_t last_world_sig = 0;
@@ -206,6 +222,12 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain);
 
 // Populates multi-Z Scene3DSnapshot using CCB's exact 3D renderer logic (called only when render3d_enabled)
 void capture_scene3d_snapshot(Scene3DSnapshot &out, uint64_t gen, bool has_terrain);
+
+// Populates live HUD + container/pocket/ground/vehicle JSON snapshot on CCB worker thread
+bool capture_hud_inv_snapshot(std::string &out_json);
+
+// Executes an atomic inventory/container transfer or equipment action on CCB worker thread
+void execute_inv_action(const HostEvent &ev);
 
 // Resize helper called from platform_input when HostEventKind::Resize arrives
 void apply_host_resize(int cols, int rows);
