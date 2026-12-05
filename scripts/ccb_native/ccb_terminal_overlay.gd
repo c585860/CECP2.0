@@ -26,6 +26,7 @@ var font_baseline := 16.0
 var ime_preedit := ""
 var modal_rect := Rect2i()
 var modal_owner := 0
+var creator_dialog_only := false
 var _windows: Array = []
 var _modal_regions: Array = []
 var _modal_input_regions: Array = []
@@ -53,6 +54,14 @@ func _get_cached_color(rgba: int) -> Color:
 	if _col_cache.size() < 512:
 		_col_cache[rgba] = col
 	return col
+
+
+func _cell_background(rgba: int) -> Color:
+	if creator_dialog_only:
+		match rgba & 0xFFFFFF:
+			0x000000: return Color("#171a21")
+			0x121212: return Color("#292f3c")
+	return _get_cached_color(rgba)
 
 
 func _get_cached_glyph(cp: int) -> String:
@@ -138,6 +147,28 @@ func update_frame(frame: Dictionary) -> void:
 			if _windows[i]["blocking"]:
 				modal_owner = int(_windows[i]["id"])
 				break
+	var creator_suspended := frame.has("creator_dialog")
+	if creator_suspended and modal_owner == 0:
+		# A secondary input window can be a regular ImGui root (e.g. a menu).
+		# Give it the same hit-test bounds as a registered blocking dialog.
+		var front := int(frame.creator_dialog)
+		for w: Dictionary in _windows:
+			if int(w.id) == front:
+				modal_owner = front
+				modal_rect = w.clip
+				break
+	creator_dialog_only = creator_suspended and modal_rect.has_area()
+	if creator_dialog_only:
+		_windows = _windows.filter(func(w: Dictionary) -> bool: return int(w.id) == modal_owner or int(w.owner_id) == modal_owner)
+		if _modal_regions.is_empty():
+			_modal_input_regions = []
+			for w: Dictionary in _windows:
+				_modal_regions.append(w.clip)
+				if w.get("accepts_input", int(w.id) == modal_owner):
+					_modal_input_regions.append(w.clip)
+	# Never submit the full legacy grid behind a desktop creator or a tab in flight.
+	visible = creator_dialog_only or (not creator_suspended and not frame.has("creator"))
+	z_index = 1 if creator_dialog_only else 0
 	queue_redraw()
 
 
@@ -208,9 +239,9 @@ func _draw_window_layers() -> void:
 			for edge: Rect2 in edges:
 				var visible_edge := edge.intersection(clip)
 				if visible_edge.has_area():
-					draw_rect(visible_edge, Color(0.82, 0.82, 0.82))
+					draw_rect(visible_edge, Color("#677389") if creator_dialog_only else Color(0.82, 0.82, 0.82))
 		covers.append(clip)
-	if modal_rect.has_area():
+	if modal_rect.has_area() and not creator_dialog_only:
 		var shade: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
 		shade = _subtract_rect(shade, _pixel_rect(modal_rect))
 		for region: Rect2i in _modal_regions:
@@ -283,7 +314,21 @@ func _draw() -> void:
 	var expected := cols * rows * CELL_STRIDE
 	if cols <= 0 or rows <= 0 or cells.size() < expected or ui_font == null:
 		return
+	var grid := Rect2i(0, 0, cols, rows)
+	last_draw_string_calls = 0
+	if creator_dialog_only:
+		# The framebuffer is already composited. Only copy the foreground window
+		# and its own children; gaps between windows must show the creator below.
+		for w: Dictionary in _windows:
+			var region := grid.intersection(w.clip)
+			if region.has_area():
+				_draw_cells(region)
+	else:
+		_draw_cells(grid)
+	_draw_window_layers()
+	_draw_preedit()
 
+func _draw_cells(region: Rect2i) -> void:
 	var cw := float(cell_w)
 	var ch := float(cell_h)
 	# Align text to output pixels even when the root canvas has a fractional scale.
@@ -292,23 +337,23 @@ func _draw() -> void:
 	var sy := maxf(screen.y.y, 0.001)
 	var glyph_x := PackedFloat32Array()
 	glyph_x.resize(cols)
-	for x in range(cols):
+	for x in range(region.position.x, region.end.x):
 		glyph_x[x] = (roundf(float(x) * cw * sx + screen.origin.x) - screen.origin.x) / sx
 
-	var use_suppress := cutout_enabled and has_terrain and (not modal_rect.has_area()) and suppress_outside_rect.size.x > 0 and suppress_outside_rect.size.y > 0
+	var use_suppress := cutout_enabled and has_terrain and not modal_rect.has_area() and suppress_outside_rect.has_area()
 
 	# Pass 1: Batched horizontal background runs (skipping terrain cutout & detached sidebar cells!)
-	for y in range(rows):
+	for y in range(region.position.y, region.end.y):
 		var py := float(y) * ch
 		var row_base := y * cols * CELL_STRIDE
 		var run_start := -1
 		var run_bg := 0
-		for x in range(cols):
+		for x in range(region.position.x, region.end.x):
 			var off := row_base + x * CELL_STRIDE
 			var flags := cells.decode_u8(off + 13)
 			if (cutout_enabled and (flags & FLAG_TERRAIN) != 0) or (use_suppress and not suppress_outside_rect.has_point(Vector2i(x, y))):
 				if run_start >= 0:
-					draw_rect(Rect2(float(run_start) * cw, py, float(x - run_start) * cw, ch), _get_cached_color(run_bg))
+					draw_rect(Rect2(float(run_start) * cw, py, float(x - run_start) * cw, ch), _cell_background(run_bg))
 					run_start = -1
 				continue
 			var bg := cells.decode_u32(off + 8)
@@ -316,16 +361,16 @@ func _draw() -> void:
 				run_start = x
 				run_bg = bg
 			elif bg != run_bg:
-				draw_rect(Rect2(float(run_start) * cw, py, float(x - run_start) * cw, ch), _get_cached_color(run_bg))
+				draw_rect(Rect2(float(run_start) * cw, py, float(x - run_start) * cw, ch), _cell_background(run_bg))
 				run_start = x
 				run_bg = bg
 		if run_start >= 0:
-			draw_rect(Rect2(float(run_start) * cw, py, float(cols - run_start) * cw, ch), _get_cached_color(run_bg))
+			draw_rect(Rect2(float(run_start) * cw, py, float(region.end.x - run_start) * cw, ch), _cell_background(run_bg))
 
 	# Pass 2: Batched horizontal text runs + horizontal box-line coalescing (8-15x fewer draw_string calls!)
 	var ds_calls := 0
 	var cjk_font := _cjk_batch_font if _cjk_batch_font != null else ui_font
-	for y in range(rows):
+	for y in range(region.position.y, region.end.y):
 		var py := float(y) * ch
 		var screen_y := (py + font_baseline) * sy + screen.origin.y
 		var baseline_y := (roundf(screen_y) - screen.origin.y) / sy
@@ -338,7 +383,7 @@ func _draw() -> void:
 		var hline_start := -1
 		var hline_fg := 0
 
-		for x in range(cols):
+		for x in range(region.position.x, region.end.x):
 			var off := row_base + x * CELL_STRIDE
 			var flags := cells.decode_u8(off + 13)
 			if (flags & FLAG_CONT) != 0:
@@ -432,13 +477,14 @@ func _draw() -> void:
 			draw_string(cjk_font if run_kind == 2 else ui_font, Vector2(glyph_x[run_x], baseline_y), run_text.strip_edges(false, true), HORIZONTAL_ALIGNMENT_LEFT, -1.0, text_size, _get_cached_color(run_fg))
 			ds_calls += 1
 		if hline_start >= 0:
-			draw_rect(Rect2(float(hline_start) * cw, floorf(py + ch * 0.5), float(cols - hline_start) * cw, 1.0), _get_cached_color(hline_fg))
-	last_draw_string_calls = ds_calls
+			draw_rect(Rect2(float(hline_start) * cw, floorf(py + ch * 0.5), float(region.end.x - hline_start) * cw, 1.0), _get_cached_color(hline_fg))
+	last_draw_string_calls += ds_calls
 
-	_draw_window_layers()
-
+func _draw_preedit() -> void:
 	# Pass 4: Live Chinese IME composition preedit pill right at the CCB text cursor
 	if not ime_preedit.is_empty() and (not modal_rect.has_area() or modal_contains(cursor)):
+		var cw := float(cell_w)
+		var ch := float(cell_h)
 		var cx := clampi(cursor.x, 0, maxi(0, cols - 1))
 		var cy := clampi(cursor.y, 0, maxi(0, rows - 1))
 		var px := float(cx) * cw

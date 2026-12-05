@@ -533,6 +533,11 @@ CCB_API uint64_t ccb_get_scene3d_generation(void);
 CCB_API uint64_t ccb_get_audio_generation(void);
 CCB_API void     ccb_set_world_capture_radius(int rad_x, int rad_y);
 CCB_API int      ccb_copy_terminal_frame(CcbTermHeader *out_header, CcbTermCell *out_cells, int max_cells);
+CCB_API int      ccb_copy_creator_v1(uint64_t generation, char *dst, int capacity);
+// Returns the required JSON page bytes, or -1 on a stale frame. An active
+// creator with no page is showing a dialog or waiting for a matching tab/list.
+CCB_API int      ccb_copy_creator_v2(uint64_t generation, char *dst, int capacity, int *active, uint32_t *dialog);
+CCB_API void     ccb_creator_action_v1(uint64_t generation, int tab, const char *action, int index);
 // Returns the required count, or -1 if generation has already advanced.
 CCB_API int      ccb_copy_terminal_windows_v1(uint64_t generation, CcbTermWindow *out, int capacity);
 // Zero if hidden or the terminal has advanced; otherwise the required names buffer length.

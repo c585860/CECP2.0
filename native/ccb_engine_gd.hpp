@@ -34,6 +34,7 @@ public:
     void send_text_input(const godot::String &utf8_text);
     void send_ime_edit(const godot::String &utf8_edit);
     void send_mouse(int action, int cell_x, int cell_y, int wheel);
+    void creator_action(int64_t generation, int tab, const godot::String &action, int index);
     void resize(int cols, int rows);
 
     int64_t get_generation() const;

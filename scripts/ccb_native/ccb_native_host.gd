@@ -11,6 +11,7 @@ signal return_to_launcher_requested()
 signal quit_requested()
 
 const TerminalOverlay = preload("res://scripts/ccb_native/ccb_terminal_overlay.gd")
+const CreatorView = preload("res://scripts/ccb_native/ccb_creator_view.gd")
 const HostToolbar = preload("res://scripts/ccb_native/ccb_host_toolbar.gd")
 const WindowTheme = preload("res://scripts/ccb_vanilla_theme.gd")
 const CraftPreview = preload("res://scripts/ccb_native/ccb_craft_preview.gd")
@@ -108,6 +109,7 @@ var _orbit_rmb_dragged := false
 var _orbit_rmb_start := Vector2.ZERO
 var _term_overlay: TerminalOverlay
 var _craft_preview: CraftPreview
+var _creator: CreatorView
 var _launcher_scale_size := Vector2i.ZERO
 var _minimap: NativeMinimap
 var _win_mgr: WindowManager
@@ -169,6 +171,11 @@ func build(font: Font) -> void:
 	_term_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_root.add_child(_term_overlay)
 	_term_overlay.configure_font(WindowTheme.interface_font(), _cell_w, _cell_h, _text_size)
+
+	_creator = CreatorView.new()
+	add_child(_creator)
+	_creator.command.connect(func(action: String, index: int):
+		engine.creator_action(_creator.generation, int(_creator.page.tab), action, index))
 
 	# Channel 2b: native crafting result pixel preview, drawn above the terminal cells.
 	_craft_preview = CraftPreview.new()
@@ -950,6 +957,7 @@ func _process(delta: float) -> void:
 			_last_gen = int(term_frame.get("generation", gen))
 			var old_owner := _term_overlay.modal_owner
 			_term_overlay.update_frame(term_frame)
+			_creator.present(term_frame, _term_overlay.creator_dialog_only)
 			var blocking := _term_overlay.modal_rect.has_area()
 			if old_owner != _term_overlay.modal_owner:
 				_last_hover_cell = Vector2i(-1, -1)
@@ -1087,6 +1095,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
 		_note_activity()
+	if _creator != null and _creator.visible and not _term_overlay.creator_dialog_only and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		if event is InputEventMouseButton and not event.pressed and _mouse_press_owners.has(event.button_index):
+			_mouse_press_owners.erase(event.button_index)
+			engine.send_mouse(2 if event.button_index == MOUSE_BUTTON_LEFT else 4, -1, -1, 0)
+			get_viewport().set_input_as_handled()
+		return # Godot controls own pointer hit testing while the creator is in front.
 
 	if _win_mgr != null and _win_mgr.handle_host_input(event):
 		get_viewport().set_input_as_handled()
@@ -1210,7 +1224,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		# Allow top host bar clicks to pass through normally
-		if _mouse_on_toolbar(mouse_pos) and not _orbit_rmb_down and not held:
+		if not _term_overlay.creator_dialog_only and _mouse_on_toolbar(mouse_pos) and not _orbit_rmb_down and not held:
 			return
 		# Allow clicks/drags/scrolls on floating desktop windows & spatial trays without clicking through to CCB
 		if _win_mgr != null and _win_mgr.has_pointer_capture(mouse_pos) and not _orbit_rmb_down and not held:
@@ -1293,7 +1307,7 @@ func _input(event: InputEvent) -> void:
 			_view_3d.note_mouse_look(mm.relative.x, mm.relative.y)
 			get_viewport().set_input_as_handled()
 			return
-		if _mouse_on_toolbar(mouse_pos):
+		if not _term_overlay.creator_dialog_only and _mouse_on_toolbar(mouse_pos):
 			return
 		if _win_mgr != null and _win_mgr.has_pointer_capture(mouse_pos):
 			return

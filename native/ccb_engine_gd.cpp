@@ -2,6 +2,7 @@
 #include "ccb_audio_synth.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2i.hpp>
@@ -47,6 +48,9 @@ struct BridgeFuncs {
     int (*ccb_copy_terminal_frame)(CcbTermHeader *, CcbTermCell *, int) = nullptr;
     decltype(&ccb_copy_craft_preview_v1) copy_craft_preview = nullptr;
     decltype(&ccb_copy_terminal_windows_v1) copy_windows = nullptr;
+    decltype(&ccb_copy_creator_v1) copy_creator = nullptr;
+    decltype(&ccb_copy_creator_v2) copy_creator_v2 = nullptr;
+    decltype(&ccb_creator_action_v1) creator_action = nullptr;
     int (*ccb_copy_world_snapshot)(
         CcbWorldHeader *, CcbWorldTile *, int, char *, int,
         CcbWorldCreature *, int, CcbWorldLight *, int,
@@ -143,6 +147,9 @@ bool ensure_bridge_loaded(std::string &err_out) {
     // Optional: an older ccb_bridge.dll simply has no crafting pixel preview.
     resolve_sym(mod, "ccb_copy_craft_preview_v1", g_bridge.copy_craft_preview);
     resolve_sym(mod, "ccb_copy_terminal_windows_v1", g_bridge.copy_windows);
+    resolve_sym(mod, "ccb_copy_creator_v1", g_bridge.copy_creator);
+    resolve_sym(mod, "ccb_copy_creator_v2", g_bridge.copy_creator_v2);
+    resolve_sym(mod, "ccb_creator_action_v1", g_bridge.creator_action);
     ok &= resolve_sym(mod, "ccb_copy_world_snapshot", g_bridge.ccb_copy_world_snapshot);
     ok &= resolve_sym(mod, "ccb_copy_world_effects", g_bridge.ccb_copy_world_effects);
     ok &= resolve_sym(mod, "ccb_copy_world_vfx", g_bridge.ccb_copy_world_vfx);
@@ -314,6 +321,10 @@ godot::Dictionary CcbEngine::get_loading_state() const {
     return res;
 }
 
+void CcbEngine::creator_action(int64_t generation, int tab, const godot::String &action, int index) {
+    if (g_bridge.creator_action) g_bridge.creator_action(generation, tab, action.utf8().get_data(), index);
+}
+
 godot::Dictionary CcbEngine::poll_terminal_frame() {
     godot::Dictionary res;
     if (!g_bridge.loaded || !g_bridge.ccb_copy_terminal_frame) {
@@ -364,6 +375,7 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
             entry["clip"] = clip;
             entry["border"] = w.border != 0;
             entry["blocking"] = w.blocking != 0;
+            entry["accepts_input"] = w.accepts_input != 0;
             list.push_back(entry);
             if (w.blocking) {
                 modal = clip;
@@ -403,6 +415,29 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
     res["paused"] = hdr.paused != 0;
     res["want_text_input"] = hdr.want_text_input != 0;
     res["cells"] = bytes;
+    if ((g_bridge.copy_creator_v2 || g_bridge.copy_creator) && g_bridge.creator_action) {
+        int active = 0;
+        uint32_t dialog = 0;
+        const auto copy = [&](char *dst, int capacity) {
+            return g_bridge.copy_creator_v2 ? g_bridge.copy_creator_v2(hdr.generation, dst, capacity, &active, &dialog)
+                                            : g_bridge.copy_creator(hdr.generation, dst, capacity);
+        };
+        const int length = copy(nullptr, 0);
+        if (length < 0) {
+            res["valid"] = false;
+            return res;
+        }
+        if (length > 0) {
+            std::vector<char> json(length);
+            if (copy(json.data(), length) != length) {
+                res["valid"] = false;
+                return res;
+            }
+            res["creator"] = godot::JSON::parse_string(godot::String::utf8(json.data()));
+        } else if (active) {
+            res["creator_dialog"] = static_cast<int64_t>(dialog);
+        }
+    }
 
     // Crafting result pixel preview: only accepted while it belongs to this frame.
     if (g_bridge.copy_craft_preview) {
@@ -1112,6 +1147,7 @@ void CcbEngine::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_world_capture_radius", "rad_x", "rad_y"), &CcbEngine::set_world_capture_radius);
     ClassDB::bind_method(D_METHOD("get_loading_state"), &CcbEngine::get_loading_state);
     ClassDB::bind_method(D_METHOD("poll_terminal_frame"), &CcbEngine::poll_terminal_frame);
+    ClassDB::bind_method(D_METHOD("creator_action", "generation", "tab", "action", "index"), &CcbEngine::creator_action);
     ClassDB::bind_method(D_METHOD("poll_world_snapshot"), &CcbEngine::poll_world_snapshot);
     ClassDB::bind_method(D_METHOD("set_render3d_mode", "enabled", "same_level_only"), &CcbEngine::set_render3d_mode);
     ClassDB::bind_method(D_METHOD("poll_scene3d_snapshot"), &CcbEngine::poll_scene3d_snapshot);

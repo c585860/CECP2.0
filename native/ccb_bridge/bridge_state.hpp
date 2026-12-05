@@ -2,6 +2,7 @@
 
 #include "ccb_bridge_api.h"
 #include "bridge_craft_preview.hpp"
+#include "creator_view.hpp"
 
 #include <array>
 #include <atomic>
@@ -166,6 +167,7 @@ struct BridgeState {
     // Published snapshots (locked only on swap/copy) + reusable worker-thread double buffers (zero heap churn!)
     std::mutex snap_mtx;
     TermSnapshot published_term;
+    CreatorFrame published_creator;
     CraftPreviewStaging published_preview;
     WorldSnapshot published_world;
     Scene3DSnapshot published_scene3d;

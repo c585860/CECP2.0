@@ -93,6 +93,7 @@ file(GLOB CCB_CORE_SOURCES CONFIGURE_DEPENDS
 set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/cata_imgui_bridge.cpp" platform_imgui.cpp
     APPEND PROPERTY COMPILE_DEFINITIONS BUTTON4_PRESSED=0x10000u BUTTON5_PRESSED=0x20000u)
 list(REMOVE_ITEM CCB_CORE_SOURCES
+    "${CCB_ROOT}/src/newcharacter.cpp"
     "${CCB_ROOT}/src/main.cpp"
     "${CCB_ROOT}/src/platform_headless.cpp"
     "${CCB_ROOT}/src/lua_platform_disabled.cpp"
@@ -151,6 +152,13 @@ set(ACTION_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/action_bridge.cpp")
 set(INPUT_CONTEXT_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/input_context_bridge.cpp")
 set(MAIN_MENU_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/main_menu_bridge.cpp")
 set(CRAFTING_GUI_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/crafting_gui_bridge.cpp")
+set(CHARACTER_CREATOR_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/newcharacter_bridge.cpp")
+add_custom_command(OUTPUT "${CHARACTER_CREATOR_BRIDGE_CPP}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/patch_character_creator.py"
+            "${CCB_ROOT}/src/newcharacter.cpp" "${CHARACTER_CREATOR_BRIDGE_CPP}"
+    DEPENDS "${CCB_ROOT}/src/newcharacter.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/patch_character_creator.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/character_creator_layout.inc"
+    VERBATIM)
 
 set(WORLDFACTORY_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/worldfactory_bridge.cpp")
 set(UI_MANAGER_BRIDGE_CPP "${CMAKE_CURRENT_BINARY_DIR}/ui_manager_bridge.cpp")
@@ -294,6 +302,7 @@ add_library(ccb_bridge SHARED
     ${POPUP_BRIDGE_SOURCES}
     ${MANAGEMENT_WINDOW_SOURCES}
     bridge_state.cpp
+    creator_view.cpp
     bridge_window_layers.cpp
     bridge_lifecycle.cpp
     bridge_tileset_options.cpp
@@ -315,6 +324,7 @@ add_library(ccb_bridge SHARED
     "${WORLDFACTORY_BRIDGE_CPP}"
     "${UI_MANAGER_BRIDGE_CPP}"
     "${CRAFTING_GUI_BRIDGE_CPP}"
+    "${CHARACTER_CREATOR_BRIDGE_CPP}"
 )
 target_compile_definitions(ccb_bridge PRIVATE CCB_BRIDGE_EXPORTS)
 target_include_directories(ccb_bridge PRIVATE
