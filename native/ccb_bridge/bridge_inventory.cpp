@@ -1,6 +1,9 @@
 #include "bridge_state.hpp"
 
+#include "activity_actor_definitions.h"
 #include "avatar.h"
+#include "avatar_action.h"
+#include "bionics.h"
 #include "bodypart.h"
 #include "calendar.h"
 #include "character.h"
@@ -8,17 +11,21 @@
 #include "character_martial_arts.h"
 #include "coordinates.h"
 #include "creature.h"
+#include "effect.h"
 #include "game.h"
 #include "item.h"
 #include "item_contents.h"
 #include "item_location.h"
 #include "item_pocket.h"
+#include "itype.h"
 #include "map.h"
 #include "map_selector.h"
 #include "messages.h"
+#include "mutation.h"
 #include "omdata.h"
 #include "output.h"
 #include "overmapbuffer.h"
+#include "skill.h"
 #include "units.h"
 #include "veh_type.h"
 #include "vehicle.h"
@@ -220,9 +227,44 @@ void serialize_item_node(std::string &out, item *it, const item_location &loc,
     append_kv_i64(out, "vol_ml", vol_ml);
     append_kv_i64(out, "len_mm", len_mm);
     append_kv_i64(out, "wt_g", wt_g);
+    const avatar &av = get_avatar();
     append_kv_bool(out, "is_armor", is_armor);
     append_kv_bool(out, "is_container", is_cont);
     append_kv_bool(out, "is_liquid", is_liquid);
+    append_kv_i64(out, "source_kind", source_kind);
+    append_kv_bool(out, "favorite", it->is_favorite);
+    append_kv_bool(out, "can_use", (it->type && it->type->has_use()) || av.can_use(*it));
+    append_kv_bool(out, "can_eat", it->is_comestible());
+    append_kv_bool(out, "can_read", it->is_book());
+    append_kv_bool(out, "can_reload", it->is_reloadable() || av.rate_action_reload(*it) != hint_rating::cant);
+    append_kv_bool(out, "can_unload", av.rate_action_unload(*it) != hint_rating::cant);
+    append_kv_bool(out, "can_disassemble", it->is_disassemblable());
+    if (source_kind == SRC_WORN && is_armor) {
+        const auto layers = it->get_layer();
+        const char *layer_zh = "常规";
+        if (!layers.empty()) {
+            switch (layers.back()) {
+                case layer_level::PERSONAL:  layer_zh = "贴身光环"; break;
+                case layer_level::SKINTIGHT: layer_zh = "贴身"; break;
+                case layer_level::NORMAL:    layer_zh = "常规"; break;
+                case layer_level::WAIST:     layer_zh = "腰部"; break;
+                case layer_level::OUTER:     layer_zh = "外层"; break;
+                case layer_level::BELTED:    layer_zh = "背负"; break;
+                case layer_level::AURA:      layer_zh = "护盾"; break;
+                default:                     layer_zh = "常规"; break;
+            }
+        }
+        append_kv_str(out, "layer", layer_zh);
+        append_kv_i64(out, "coverage", it->get_avg_coverage());
+        append_kv_i64(out, "warmth", it->get_warmth());
+        int max_enc = 0;
+        for (const bodypart_id &bp : av.get_all_body_parts()) {
+            if (it->covers(bp)) {
+                max_enc = std::max(max_enc, it->get_encumber(av, bp));
+            }
+        }
+        append_kv_i64(out, "encumb", max_enc);
+    }
 
     out.append(",\"pockets\":[");
     bool first_pkt = true;
@@ -381,6 +423,15 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
     append_kv_str(out_json, "msg", st.inv_feedback_msg);
     out_json.push_back('}');
 
+    // Native Item Detail inspection snapshot (full CCB item::info(true) with color markup)
+    out_json.append(",\"inspected\":{");
+    append_kv_i64(out_json, "seq", static_cast<int64_t>(st.inv_inspect_seq), false);
+    append_kv_str(out_json, "h", st.inv_inspect_handle);
+    append_kv_str(out_json, "name", st.inv_inspect_name);
+    append_kv_str(out_json, "sprite", st.inv_inspect_sprite);
+    append_kv_str(out_json, "info", st.inv_inspect_info);
+    out_json.push_back('}');
+
     // HUD status, attributes, environment, and compass
     const int mins = to_minutes<int>(time_past_midnight(calendar::turn));
     const int hh = (mins / 60) % 24;
@@ -475,6 +526,88 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
         append_kv_str(out_json, "label", parts[i].label);
         append_kv_i64(out_json, "hp", u.get_part_hp_cur(bpid));
         append_kv_i64(out_json, "max", std::max(1, u.get_part_hp_max(bpid)));
+        append_kv_i64(out_json, "encumb", u.encumb(bpid));
+        append_kv_i64(out_json, "temp_c", static_cast<int64_t>(std::lround(units::to_celsius(u.get_part_temp_cur(bpid)))));
+        append_kv_i64(out_json, "wet_pct", static_cast<int64_t>(std::lround(u.get_part_wetness_percentage(bpid) * 100.0f)));
+        out_json.push_back('}');
+    }
+    out_json.push_back(']');
+
+    // Character Skills (sorted by level desc, then name)
+    struct SkillRow {
+        std::string id;
+        std::string name;
+        int level;
+        int theory;
+        int progress;
+    };
+    std::vector<SkillRow> skill_rows;
+    const SkillLevelMap smap = u.get_all_skills();
+    for (const auto &kv : smap) {
+        if (!kv.first.is_valid()) continue;
+        const Skill &sk = kv.first.obj();
+        const int lv = kv.second.level();
+        const int th = kv.second.knowledgeLevel();
+        const int ex = std::clamp(kv.second.exercise(false), 0, 99);
+        skill_rows.push_back(SkillRow{kv.first.str(), remove_color_tags(sk.name()), lv, th, ex});
+    }
+    std::sort(skill_rows.begin(), skill_rows.end(), [](const SkillRow &a, const SkillRow &b) {
+        if (a.level != b.level) return a.level > b.level;
+        if (a.theory != b.theory) return a.theory > b.theory;
+        return a.name < b.name;
+    });
+    out_json.append(",\"skills\":[");
+    for (size_t i = 0; i < skill_rows.size(); ++i) {
+        if (i > 0) out_json.push_back(',');
+        out_json.push_back('{');
+        append_kv_str(out_json, "id", skill_rows[i].id, false);
+        append_kv_str(out_json, "name", skill_rows[i].name);
+        append_kv_i64(out_json, "level", skill_rows[i].level);
+        append_kv_i64(out_json, "theory", skill_rows[i].theory);
+        append_kv_i64(out_json, "progress", skill_rows[i].progress);
+        out_json.push_back('}');
+    }
+    out_json.push_back(']');
+
+    // Traits & Mutations
+    out_json.append(",\"traits\":[");
+    bool first_tr = true;
+    for (const trait_id &tid : u.get_mutations(false)) {
+        if (!tid.is_valid()) continue;
+        if (!first_tr) out_json.push_back(',');
+        first_tr = false;
+        out_json.push_back('{');
+        append_kv_str(out_json, "name", remove_color_tags(tid->name()), false);
+        append_kv_bool(out_json, "active", u.has_active_mutation(tid));
+        out_json.push_back('}');
+    }
+    out_json.push_back(']');
+
+    // Installed Bionics (CBMs)
+    out_json.append(",\"bionics\":[");
+    bool first_bio = true;
+    for (const bionic_id &bid : u.get_bionics()) {
+        if (!bid.is_valid()) continue;
+        if (!first_bio) out_json.push_back(',');
+        first_bio = false;
+        out_json.push_back('{');
+        append_kv_str(out_json, "name", remove_color_tags(bid->name.translated()), false);
+        append_kv_bool(out_json, "active", u.has_active_bionic(bid));
+        out_json.push_back('}');
+    }
+    out_json.push_back(']');
+
+    // Active Status Effects
+    out_json.append(",\"effects\":[");
+    bool first_eff = true;
+    for (const effect &eff : u.get_effects()) {
+        const std::string ename = remove_color_tags(eff.disp_name());
+        if (ename.empty()) continue;
+        if (!first_eff) out_json.push_back(',');
+        first_eff = false;
+        out_json.push_back('{');
+        append_kv_str(out_json, "name", ename, false);
+        append_kv_str(out_json, "desc", remove_color_tags(eff.disp_short_desc()));
         out_json.push_back('}');
     }
     out_json.push_back(']');
@@ -893,6 +1026,151 @@ void execute_inv_action(const HostEvent &ev) {
         u.invalidate_weight_carried_cache();
         u.mod_moves(-40);
         set_feedback(true, "已放入载具 " + remove_color_tags(vpart.name()));
+        return;
+    }
+
+    if (act == CCB_INV_ACT_USE) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        avatar_action::use_item(u, src.loc);
+        u.invalidate_weight_carried_cache();
+        set_feedback(true, "已使用 " + nm);
+        return;
+    }
+
+    if (act == CCB_INV_ACT_EAT) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        avatar_action::eat(u, src.loc);
+        u.invalidate_weight_carried_cache();
+        set_feedback(true, "已食用/使用 " + nm);
+        return;
+    }
+
+    if (act == CCB_INV_ACT_READ) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        if (u.read(src.loc)) {
+            set_feedback(true, "开始阅读 " + nm);
+        } else {
+            set_feedback(false, "当前无法阅读 " + nm);
+        }
+        return;
+    }
+
+    if (act == CCB_INV_ACT_RELOAD) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        if (u.rate_action_reload(*src.ptr) == hint_rating::cant) {
+            set_feedback(false, "无法装弹/充电：" + nm);
+            return;
+        }
+        item_location loc = src.loc;
+        if (!u.has_item(*loc)) {
+            loc = loc.obtain(u);
+            if (!loc) {
+                set_feedback(false, "无法拿取物品：" + nm);
+                return;
+            }
+        }
+        item::reload_option opt = u.select_ammo(loc, true);
+        if (!opt || opt.ammo.get_item() == nullptr) {
+            set_feedback(false, "未找到可用弹药或电源：" + nm);
+            return;
+        }
+        const int extra_moves = loc->get_var("dirt", 0) > 7800 ? 2500 : 0;
+        u.assign_activity(reload_activity_actor(std::move(opt), extra_moves));
+        u.invalidate_weight_carried_cache();
+        set_feedback(true, "开始装弹/充电：" + nm);
+        return;
+    }
+
+    if (act == CCB_INV_ACT_UNLOAD) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        if (u.unload(src.loc)) {
+            u.invalidate_weight_carried_cache();
+            set_feedback(true, "已卸载 " + nm);
+        } else {
+            set_feedback(false, "无法卸载 " + nm);
+        }
+        return;
+    }
+
+    if (act == CCB_INV_ACT_THROW) {
+        avatar_action::plthrow(u, src.loc);
+        u.invalidate_weight_carried_cache();
+        return;
+    }
+
+    if (act == CCB_INV_ACT_DISASSEMBLE) {
+        const std::string nm = safe_clean_name(*src.ptr);
+        if (u.disassemble(src.loc, true)) {
+            set_feedback(true, "开始拆解 " + nm);
+        } else {
+            set_feedback(false, "无法拆解 " + nm);
+        }
+        return;
+    }
+
+    if (act == CCB_INV_ACT_FAVORITE) {
+        const bool next_fav = !src.ptr->is_favorite;
+        src.ptr->set_favorite(next_fav);
+        set_feedback(true, std::string(next_fav ? "已收藏 " : "已取消收藏 ") + safe_clean_name(*src.ptr));
+        return;
+    }
+
+    if (act == CCB_INV_ACT_PICKUP_AUTO) {
+        if (src.source_kind == SRC_POCKET || src.source_kind == SRC_WORN) {
+            set_feedback(true, "该物品已在随身背包中");
+            return;
+        }
+        // Find the first worn container pocket that can hold src.ptr
+        item_pocket *chosen_pkt = nullptr;
+        item_location dst_loc;
+        std::string dst_name;
+        std::vector<item_location> worn_locs = u.worn.top_items_loc(u);
+        for (item_location &wloc : worn_locs) {
+            if (!wloc || wloc.get_item() == nullptr) continue;
+            item *w_it = wloc.get_item();
+            if (is_item_ancestor_of(src.ptr, w_it)) continue;
+            for (item_pocket *pkt : w_it->get_contents().get_container_pockets()) {
+                if (!pkt) continue;
+                if (pkt->can_contain(*src.ptr).success()) {
+                    chosen_pkt = pkt;
+                    dst_loc = wloc;
+                    dst_name = safe_clean_name(*w_it);
+                    break;
+                }
+            }
+            if (chosen_pkt) break;
+        }
+        if (!chosen_pkt) {
+            set_feedback(false, "随身背包无合适空间可容纳该物品");
+            return;
+        }
+        item_location src_parent = src.loc.has_parent() ? src.loc.parent_item() : item_location();
+        item moved_copy = *src.ptr;
+        const ret_val<item *> ins = chosen_pkt->insert_item(moved_copy);
+        if (!ins.success()) {
+            set_feedback(false, remove_color_tags(ins.str()));
+            return;
+        }
+        if (src.source_kind == SRC_WIELDED) {
+            u.remove_weapon();
+        } else {
+            src.loc.remove_item();
+        }
+        notify_parent_chain_changed(src_parent);
+        notify_parent_chain_changed(dst_loc);
+        u.invalidate_weight_carried_cache();
+        u.mod_moves(-std::clamp(chosen_pkt->moves() / 2, 15, 80));
+        set_feedback(true, "已收入 " + dst_name);
+        return;
+    }
+
+    if (act == CCB_INV_ACT_INSPECT) {
+        auto &st = state();
+        st.inv_inspect_seq += 1;
+        st.inv_inspect_handle = std::to_string(ev.inv_item_handle);
+        st.inv_inspect_name = safe_clean_name(*src.ptr);
+        st.inv_inspect_sprite = item_sprite_id(*src.ptr);
+        st.inv_inspect_info = src.ptr->info(true);
         return;
     }
 

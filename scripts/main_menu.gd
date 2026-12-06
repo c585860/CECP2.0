@@ -111,9 +111,7 @@ func build(world: RefCounted) -> void:
 	title_rt.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_rt.custom_minimum_size = Vector2(780, 0)
 	title_rt.add_theme_font_size_override("normal_font_size", 13)
-	var mono := SystemFont.new()
-	mono.font_names = PackedStringArray(["Consolas", "Courier New", "DejaVu Sans Mono", "Noto Sans Mono CJK SC"])
-	title_rt.add_theme_font_override("normal_font", mono)
+	title_rt.add_theme_font_override("normal_font", VUI.interface_font())
 	title_rt.text = _load_title_bbcode()
 	title_center.add_child(title_rt)
 

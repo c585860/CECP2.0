@@ -13,6 +13,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
 	_terminal = get_parent() as TerminalOverlay
+	if _terminal != null and _terminal.has_signal("hosted_offset_changed"):
+		_terminal.hosted_offset_changed.connect(sync_position)
 	_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_image)
@@ -25,21 +27,34 @@ func clear_preview() -> void:
 	_preview = {}
 
 
+func sync_position() -> void:
+	if _preview.is_empty() or _terminal == null:
+		return
+	var rect: Rect2i = _preview.get("rect", Rect2i())
+	var clip: Rect2i = rect.intersection(_preview.get("clip", rect))
+	if not clip.has_area():
+		return
+	var cell := Vector2i(_terminal.cell_w, _terminal.cell_h)
+	var xf: Dictionary = _terminal.get_active_window_transform() if _terminal.has_method("get_active_window_transform") else {"origin": Vector2.ZERO, "scale": 1.0}
+	var org: Vector2 = xf.get("origin", Vector2.ZERO)
+	var sc := float(xf.get("scale", 1.0))
+	position = org + Vector2(clip.position * cell) * sc
+	size = Vector2(clip.size * cell) * sc
+	_image.position = Vector2((rect.position - clip.position) * cell) * sc
+	_image.size = Vector2(rect.size * cell) * sc
+	_image.queue_redraw()
+
+
 func update_preview(preview: Dictionary, tiles_enabled: bool) -> void:
 	var rect: Rect2i = preview.get("rect", Rect2i())
 	var clip: Rect2i = rect.intersection(preview.get("clip", rect))
 	if not clip.has_area():
 		clear_preview()
 		return
-	var cell := Vector2i(_terminal.cell_w, _terminal.cell_h)
 	_preview = preview
 	_tiles_enabled = tiles_enabled
-	position = Vector2(clip.position * cell)
-	size = Vector2(clip.size * cell)
-	_image.position = Vector2((rect.position - clip.position) * cell)
-	_image.size = Vector2(rect.size * cell)
+	sync_position()
 	show()
-	_image.queue_redraw()
 
 
 func _paint() -> void:

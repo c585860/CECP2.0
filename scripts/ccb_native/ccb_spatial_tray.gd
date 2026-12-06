@@ -9,10 +9,14 @@ extends VBoxContainer
 #   R / wheel 90-degree rotation, double-click container to open nested window, and one-click [整理].
 
 const Tiles = preload("res://scripts/undead_tiles.gd")
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 
 signal drag_started(tray: VBoxContainer, item: Dictionary, grab_offset: Vector2, rot_steps: int, item_px_size: Vector2)
 signal open_container_requested(item: Dictionary)
 signal item_context_action(action: String, item: Dictionary, tray: VBoxContainer)
+signal context_menu_requested(item: Dictionary, entry_idx: int, tray: VBoxContainer, global_pos: Vector2)
+signal item_selected(item: Dictionary, tray: VBoxContainer)
+signal item_hovered(item: Dictionary, tray: VBoxContainer)
 signal layout_dirty()
 
 const COL_BG_CANVAS := Color(0.03, 0.035, 0.045, 1.0)
@@ -65,7 +69,9 @@ var preferred_canvas_size := Vector2(320.0, 210.0)
 # Live items & freeform placements: Array of { item, sig, rect: Rect2, rot: int, pkt_label: String }
 var _entries: Array[Dictionary] = []
 var _hover_idx := -1
+var _selected_handle := ""
 var _dragging_handle := ""
+var filter_query := ""
 
 # Ghost preview during active drag over this tray
 var _ghost_active := false
@@ -88,8 +94,6 @@ var _vol_bar: Control
 var _wt_bar: Control
 var _pack_btn: Button
 var _canvas: Control
-var _ctx_menu: PopupMenu
-var _ctx_item: Dictionary = {}
 
 
 func setup(p_font: Font, p_layout_store: Dictionary, p_pending_drop: Dictionary) -> void:
@@ -179,16 +183,101 @@ func _build_ui() -> void:
 		if _hover_idx != -1:
 			_hover_idx = -1
 			_canvas.tooltip_text = ""
+			item_hovered.emit({}, self)
 			_canvas.queue_redraw())
 	_canvas.resized.connect(_on_canvas_resized)
 	add_child(_canvas)
+	apply_theme_colors()
 
-	_ctx_menu = PopupMenu.new()
-	if _ui_font != null:
-		_ctx_menu.add_theme_font_override("font", _ui_font)
-	_ctx_menu.add_theme_font_size_override("font_size", 12)
-	_ctx_menu.id_pressed.connect(_on_ctx_menu_selected)
-	add_child(_ctx_menu)
+
+func apply_theme_colors() -> void:
+	var pri := VUI.accent_primary()
+	var sec := VUI.accent_secondary()
+	if _pack_btn != null:
+		var sb_n := _pack_btn.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb_n != null:
+			var n2 := sb_n.duplicate() as StyleBoxFlat
+			n2.border_color = sec
+			_pack_btn.add_theme_stylebox_override("normal", n2)
+			var h2 := n2.duplicate() as StyleBoxFlat
+			h2.bg_color = VUI.button_hover_bg()
+			h2.border_color = pri
+			_pack_btn.add_theme_stylebox_override("hover", h2)
+			_pack_btn.add_theme_stylebox_override("pressed", h2)
+		_pack_btn.add_theme_color_override("font_color", pri)
+	if _canvas != null:
+		_canvas.queue_redraw()
+
+
+func rotate_entry_in_place(entry_idx: int) -> bool:
+	if entry_idx < 0 or entry_idx >= _entries.size():
+		return false
+	var e: Dictionary = _entries[entry_idx]
+	var next_rot := (int(e["rot"]) + 1) & 3
+	var cw := _get_canvas_size()
+	var sz := compute_item_px_size(e["item"], next_rot)
+	var r: Rect2 = e["rect"]
+	var cand := Rect2(_clamp_item_pos(r.position, sz, cw), sz)
+	if not _collides_list(cand, _entries, str(e["item"].get("h", ""))):
+		commit_local_rearrange(str(e["item"].get("h", "")), cand, next_rot)
+		return true
+	return false
+
+
+func get_item_global_center(item_h: String) -> Vector2:
+	if _canvas == null:
+		return Vector2.ZERO
+	for e in _entries:
+		if str((e["item"] as Dictionary).get("h", "")) == item_h:
+			var r: Rect2 = e["rect"]
+			return _canvas.get_global_transform() * r.get_center()
+	return _canvas.get_global_rect().get_center()
+
+
+func set_filter_query(q: String) -> void:
+	var nq := q.strip_edges().to_lower()
+	if filter_query != nq:
+		filter_query = nq
+		if _canvas != null:
+			_canvas.queue_redraw()
+
+
+func set_selected_handle(h: String) -> void:
+	if _selected_handle != h:
+		_selected_handle = h
+		if _canvas != null:
+			_canvas.queue_redraw()
+
+
+func get_active_item() -> Dictionary:
+	if _hover_idx >= 0 and _hover_idx < _entries.size():
+		return _entries[_hover_idx]["item"]
+	if not _selected_handle.is_empty():
+		for e in _entries:
+			var it: Dictionary = e["item"]
+			if str(it.get("h", "")) == _selected_handle:
+				return it
+	return {}
+
+
+func get_all_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e in _entries:
+		var it: Dictionary = e["item"]
+		out.append(it)
+	return out
+
+
+func open_context_menu_for_item(item_h: String, viewport_pos: Vector2 = Vector2(-1.0, -1.0)) -> bool:
+	for i in range(_entries.size()):
+		var it: Dictionary = _entries[i]["item"]
+		if str(it.get("h", "")) == item_h:
+			_selected_handle = item_h
+			item_selected.emit(it, self)
+			var gpos := viewport_pos if viewport_pos.x >= 0.0 else get_item_global_center(item_h)
+			context_menu_requested.emit(it, i, self, gpos)
+			return true
+	return false
 
 
 func configure_pocket(parent_item: Dictionary, pkt: Dictionary) -> void:
@@ -666,7 +755,7 @@ func contains_global_point(gpos: Vector2) -> bool:
 func update_drag_hover(gpos: Vector2, drag_item: Dictionary, grab_offset: Vector2,
 		rot_steps: int, from_same_tray: bool) -> Dictionary:
 	var cw := _get_canvas_size()
-	var local_mouse := gpos - _canvas.global_position
+	var local_mouse := _canvas.make_canvas_position_local(gpos)
 	var drag_h := str(drag_item.get("h", ""))
 
 	# Direct drop onto a [+] sub-container icon inside this tray (e.g. drop bill straight onto Wallet icon!)
@@ -889,16 +978,18 @@ func _on_canvas_gui_input(event: InputEvent) -> void:
 			if hit >= 0:
 				var e: Dictionary = _entries[hit]
 				var it: Dictionary = e["item"]
+				item_hovered.emit(it, self)
 				var v_l := float(it.get("vol_ml", 0)) / 1000.0
 				var l_cm := float(it.get("len_mm", 0)) / 10.0
 				var w_kg := float(it.get("wt_g", 0)) / 1000.0
 				var plbl := str(e.get("pkt_label", ""))
 				var pkt_info := ("\n所在隔层: %s" % plbl) if not plbl.is_empty() else ""
-				var extra := "\n[双击打开子容器 / 直接将物品拖到此处放入]" if (bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0) else ""
-				_canvas.tooltip_text = "%s\n容积: %.3f L | 长度: %.0f cm | 重量: %.3f kg%s\n左键拖动 | R/滚轮旋转 | 右键快捷操作%s" % [
+				var extra := "\n[双击打开子容器 / 直接将物品拖到此处放入]" if (bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0) else "\n[双击或按 e 查看详细属性]"
+				_canvas.tooltip_text = "%s\n容积: %.3f L | 长度: %.0f cm | 重量: %.3f kg%s\n左键拖动 | R/滚轮旋转 | 右键动作菜单 | 快捷键 e/a/E/R/r/U/w/W/d/t/*%s" % [
 					str(it.get("name", "")), v_l, l_cm, w_kg, pkt_info, extra
 				]
 			else:
+				item_hovered.emit({}, self)
 				_canvas.tooltip_text = ""
 			_canvas.queue_redraw()
 	elif event is InputEventMouseButton:
@@ -907,8 +998,14 @@ func _on_canvas_gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and hit >= 0:
 			var e: Dictionary = _entries[hit]
 			var it: Dictionary = e["item"]
-			if mb.double_click and bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0:
-				open_container_requested.emit(it)
+			_selected_handle = str(it.get("h", ""))
+			item_selected.emit(it, self)
+			_canvas.queue_redraw()
+			if mb.double_click:
+				if bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0:
+					open_container_requested.emit(it)
+				else:
+					item_context_action.emit("inspect", it, self)
 				_canvas.accept_event()
 				return
 			var r: Rect2 = e["rect"]
@@ -917,50 +1014,13 @@ func _on_canvas_gui_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and hit >= 0:
 			var e: Dictionary = _entries[hit]
-			_open_item_context_menu(e["item"], hit)
+			var it: Dictionary = e["item"]
+			_selected_handle = str(it.get("h", ""))
+			item_selected.emit(it, self)
+			_canvas.queue_redraw()
+			context_menu_requested.emit(it, hit, self, _canvas.get_global_transform() * mb.position)
 			_canvas.accept_event()
 			return
-
-
-func _open_item_context_menu(it: Dictionary, entry_idx: int) -> void:
-	_ctx_item = it
-	_ctx_menu.clear()
-	if bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0:
-		_ctx_menu.add_item("打开子容器", 1)
-	_ctx_menu.add_item("旋转 90° (0回合)", 2)
-	_ctx_menu.add_item("手持 (Wield)", 3)
-	if bool(it.get("is_armor", false)):
-		_ctx_menu.add_item("穿戴 (Wear)", 4)
-	if tray_kind != "ground" or ground_dx != 0 or ground_dy != 0:
-		_ctx_menu.add_item("放到脚下 (Drop)", 5)
-	_ctx_menu.set_meta("entry_idx", entry_idx)
-	_ctx_menu.position = Vector2i(DisplayServer.mouse_get_position())
-	_ctx_menu.popup()
-
-
-func _on_ctx_menu_selected(id: int) -> void:
-	if _ctx_item.is_empty():
-		return
-	match id:
-		1:
-			open_container_requested.emit(_ctx_item)
-		2:
-			var idx := int(_ctx_menu.get_meta("entry_idx", -1))
-			if idx >= 0 and idx < _entries.size():
-				var e: Dictionary = _entries[idx]
-				var next_rot := (int(e["rot"]) + 1) & 3
-				var cw := _get_canvas_size()
-				var sz := compute_item_px_size(e["item"], next_rot)
-				var r: Rect2 = e["rect"]
-				var cand := Rect2(_clamp_item_pos(r.position, sz, cw), sz)
-				if not _collides_list(cand, _entries, str(e["item"].get("h", ""))):
-					commit_local_rearrange(str(e["item"].get("h", "")), cand, next_rot)
-		3:
-			item_context_action.emit("wield", _ctx_item, self)
-		4:
-			item_context_action.emit("wear", _ctx_item, self)
-		5:
-			item_context_action.emit("drop", _ctx_item, self)
 
 
 func _draw_canvas() -> void:
@@ -985,47 +1045,61 @@ func _draw_canvas() -> void:
 			_canvas.draw_string(_ui_font, Vector2(10.0, cw.y * 0.5 + 4.0), empty_txt,
 				HORIZONTAL_ALIGNMENT_CENTER, cw.x - 20.0, 11, COL_DIM)
 
+	var pri := VUI.accent_primary()
 	for i in range(_entries.size()):
 		var e: Dictionary = _entries[i]
 		var it: Dictionary = e["item"]
 		var h := str(it.get("h", ""))
+		var nm_full := str(it.get("name", ""))
 		var is_being_dragged := (not _dragging_handle.is_empty() and h == _dragging_handle)
+		var is_selected := (not _selected_handle.is_empty() and h == _selected_handle)
+		var is_fav := bool(it.get("favorite", false))
+		var filter_match := filter_query.is_empty() or (nm_full.to_lower().find(filter_query) >= 0) or (str(it.get("id", "")).to_lower().find(filter_query) >= 0)
+		var dimmed := (not filter_query.is_empty()) and (not filter_match)
 		var r: Rect2 = e["rect"]
 		var rot := int(e["rot"]) & 3
 		var is_cont := bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0
 
-		var bg := COL_ITEM_HOVER if i == _hover_idx else COL_ITEM_BG
-		var bd := COL_CYAN if i == _hover_idx else (COL_ITEM_CONT_BORDER if is_cont else COL_ITEM_BORDER)
+		var bg := COL_ITEM_HOVER if (i == _hover_idx or is_selected) else COL_ITEM_BG
+		var bd := pri if (i == _hover_idx or is_selected) else (COL_YELLOW if (not filter_query.is_empty() and filter_match) else (COL_ITEM_CONT_BORDER if is_cont else COL_ITEM_BORDER))
+		var bd_w := 1.5 if (is_selected or (not filter_query.is_empty() and filter_match)) else 1.0
 		if is_being_dragged:
 			bg.a = 0.25
 			bd.a = 0.35
+		elif dimmed:
+			bg.a = 0.35
+			bd.a = 0.25
 
 		_canvas.draw_rect(r, bg, true)
-		_canvas.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), bd, false, 1.0)
+		_canvas.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), bd, false, bd_w)
 
 		var sprite_sz := clampf(minf(r.size.x, r.size.y - 12.0), 18.0, 56.0)
 		var sp_center := Vector2(r.position.x + r.size.x * 0.5, r.position.y + (r.size.y - 11.0) * 0.5 + 1.0)
-		var tint := Color(1.0, 1.0, 1.0, 0.30 if is_being_dragged else 1.0)
+		var tint := Color(1.0, 1.0, 1.0, 0.25 if (is_being_dragged or dimmed) else 1.0)
 		_canvas.draw_set_transform(sp_center, float(rot) * PI * 0.5, Vector2.ONE)
 		Tiles.draw_at_subtile(_canvas, str(it.get("sprite", it.get("id", ""))),
 			Vector2(-sprite_sz * 0.5, -sprite_sz * 0.5), sprite_sz, 0, -1, 0, tint)
 		_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		if _ui_font != null and r.size.x >= 32.0:
-			var nm := str(it.get("name", ""))
-			var txt_col := COL_TEXT if not is_being_dragged else Color(0.7, 0.7, 0.7, 0.35)
-			_canvas.draw_string(_ui_font, Vector2(r.position.x + 3.0, r.end.y - 3.0), nm,
+			var txt_col := COL_TEXT if (not is_being_dragged and not dimmed) else Color(0.6, 0.6, 0.6, 0.35)
+			_canvas.draw_string(_ui_font, Vector2(r.position.x + 3.0, r.end.y - 3.0), nm_full,
 				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 6.0, 10, txt_col)
 
 		var qty := int(it.get("qty", 1))
 		if qty > 1 and _ui_font != null:
 			var qtxt := "x%d" % qty
 			_canvas.draw_string(_ui_font, Vector2(r.position.x + 2.0, r.position.y + 10.0), qtxt,
-				HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4.0, 10, COL_CYAN)
+				HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4.0, 10, pri)
 
 		if is_cont and _ui_font != null:
 			_canvas.draw_string(_ui_font, Vector2(r.position.x + 3.0, r.position.y + 10.0), "[+]",
 				HORIZONTAL_ALIGNMENT_LEFT, 24.0, 10, COL_YELLOW)
+
+		if is_fav and _ui_font != null:
+			var fx := r.position.x + (25.0 if is_cont else 3.0)
+			_canvas.draw_string(_ui_font, Vector2(fx, r.position.y + 10.0), "★",
+				HORIZONTAL_ALIGNMENT_LEFT, 14.0, 10, COL_YELLOW)
 
 	# Ghost placement preview during active drag
 	if _ghost_active:

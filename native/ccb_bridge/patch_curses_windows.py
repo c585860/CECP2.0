@@ -82,6 +82,13 @@ elif source.stem == "options":
          "draw_borders_external( w_options_border, getbegy( w_options_header ), vert_lines,")
     edit("point( x + 1, getmaxy( w ) - 1 )", "point( x + 1 + ccb_bridge::window_pad_x, getmaxy( w ) - 1 )")
     edit("point::zero, iMinScreenWidth - 2, c_white, tooltip", "point::zero, getmaxx( w_options_tooltip ), c_white, tooltip")
+    edit("""        case COPT_NO_SOUND_HIDE:
+#if !defined(SDL_SOUND) // If not defined, we have no sound support.
+            return true;
+#else
+            return false;
+#endif""", """        case COPT_NO_SOUND_HIDE:
+            return false;""")
 
 elif source.stem == "inventory_ui":
     text = '#include "bridge_window_layers.hpp"\n' + text

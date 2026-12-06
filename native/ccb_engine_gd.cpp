@@ -60,6 +60,9 @@ struct BridgeFuncs {
     int (*ccb_copy_audio_events)(CcbAudioEvent *, int) = nullptr;
     int (*ccb_get_tileset_config)(char *, int, char *, int, char *, int, int *) = nullptr;
     int (*ccb_copy_looks_like_table)(char *, int) = nullptr;
+    int (*ccb_copy_soundpack_config_json)(char *, int) = nullptr;
+    uint64_t (*ccb_get_soundpack_event_seq)(void) = nullptr;
+    int (*ccb_copy_soundpack_events_json)(uint64_t, char *, int) = nullptr;
     void (*ccb_set_render3d_mode)(int, int) = nullptr;
     int (*ccb_copy_scene3d_snapshot)(
         CcbScene3DHeader *, CcbScene3DItem *, int,
@@ -156,6 +159,9 @@ bool ensure_bridge_loaded(std::string &err_out) {
     ok &= resolve_sym(mod, "ccb_copy_audio_events", g_bridge.ccb_copy_audio_events);
     ok &= resolve_sym(mod, "ccb_get_tileset_config", g_bridge.ccb_get_tileset_config);
     ok &= resolve_sym(mod, "ccb_copy_looks_like_table", g_bridge.ccb_copy_looks_like_table);
+    resolve_sym(mod, "ccb_copy_soundpack_config_json", g_bridge.ccb_copy_soundpack_config_json);
+    resolve_sym(mod, "ccb_get_soundpack_event_seq", g_bridge.ccb_get_soundpack_event_seq);
+    resolve_sym(mod, "ccb_copy_soundpack_events_json", g_bridge.ccb_copy_soundpack_events_json);
     ok &= resolve_sym(mod, "ccb_set_render3d_mode", g_bridge.ccb_set_render3d_mode);
     ok &= resolve_sym(mod, "ccb_copy_scene3d_snapshot", g_bridge.ccb_copy_scene3d_snapshot);
     resolve_sym(mod, "ccb_get_hud_inv_generation", g_bridge.ccb_get_hud_inv_generation);
@@ -376,6 +382,7 @@ godot::Dictionary CcbEngine::poll_terminal_frame() {
             entry["border"] = w.border != 0;
             entry["blocking"] = w.blocking != 0;
             entry["accepts_input"] = w.accepts_input != 0;
+            entry["title"] = godot::String::utf8(w.title);
             list.push_back(entry);
             if (w.blocking) {
                 modal = clip;
@@ -1085,6 +1092,46 @@ godot::Dictionary CcbEngine::get_looks_like_map() const {
     return res;
 }
 
+godot::String CcbEngine::get_soundpack_config_json() const {
+    if (!g_bridge.loaded || !g_bridge.ccb_copy_soundpack_config_json) {
+        return godot::String();
+    }
+    const int needed = g_bridge.ccb_copy_soundpack_config_json(nullptr, 0);
+    if (needed <= 0) {
+        return godot::String();
+    }
+    std::string raw(static_cast<size_t>(needed) + 1u, '\0');
+    const int copied = g_bridge.ccb_copy_soundpack_config_json(raw.data(), static_cast<int>(raw.size()));
+    if (copied <= 0) {
+        return godot::String();
+    }
+    return godot::String::utf8(raw.data(), copied);
+}
+
+int64_t CcbEngine::get_soundpack_event_seq() const {
+    if (!g_bridge.loaded || !g_bridge.ccb_get_soundpack_event_seq) {
+        return 0;
+    }
+    return static_cast<int64_t>(g_bridge.ccb_get_soundpack_event_seq());
+}
+
+godot::String CcbEngine::poll_soundpack_events_json(int64_t since_seq) const {
+    if (!g_bridge.loaded || !g_bridge.ccb_copy_soundpack_events_json) {
+        return godot::String();
+    }
+    const uint64_t seq_u = (since_seq > 0) ? static_cast<uint64_t>(since_seq) : 0ULL;
+    const int needed = g_bridge.ccb_copy_soundpack_events_json(seq_u, nullptr, 0);
+    if (needed <= 0) {
+        return godot::String();
+    }
+    std::string raw(static_cast<size_t>(needed) + 1u, '\0');
+    const int copied = g_bridge.ccb_copy_soundpack_events_json(seq_u, raw.data(), static_cast<int>(raw.size()));
+    if (copied <= 0) {
+        return godot::String();
+    }
+    return godot::String::utf8(raw.data(), copied);
+}
+
 int64_t CcbEngine::get_hud_inv_generation() const {
     if (!g_bridge.loaded || !g_bridge.ccb_get_hud_inv_generation) {
         return 0;
@@ -1158,6 +1205,9 @@ void CcbEngine::_bind_methods() {
     ClassDB::bind_method(D_METHOD("synthesize_ambience_loop_pcm", "layer_id"), &CcbEngine::synthesize_ambience_loop_pcm);
     ClassDB::bind_method(D_METHOD("get_tileset_config"), &CcbEngine::get_tileset_config);
     ClassDB::bind_method(D_METHOD("get_looks_like_map"), &CcbEngine::get_looks_like_map);
+    ClassDB::bind_method(D_METHOD("get_soundpack_config_json"), &CcbEngine::get_soundpack_config_json);
+    ClassDB::bind_method(D_METHOD("get_soundpack_event_seq"), &CcbEngine::get_soundpack_event_seq);
+    ClassDB::bind_method(D_METHOD("poll_soundpack_events_json", "since_seq"), &CcbEngine::poll_soundpack_events_json);
     ClassDB::bind_method(D_METHOD("get_hud_inv_generation"), &CcbEngine::get_hud_inv_generation);
     ClassDB::bind_method(D_METHOD("poll_hud_inv_json"), &CcbEngine::poll_hud_inv_json);
     ClassDB::bind_method(D_METHOD("send_inv_action", "action_kind", "item_handle", "dst_container", "dst_pocket_idx", "dst_dx", "dst_dy", "dst_veh_part_idx"), &CcbEngine::send_inv_action);

@@ -31,6 +31,21 @@ text = replace_exact(
                                          sound_event{ vol, category, description, ambient,
                                                  false, id, variant, seas_str } );
 
+    if( !test_mode && g != nullptr && !id.empty() && vol > 0 ) {
+        const Character &pc = get_player_character();
+        const tripoint_bub_ms ppos = pc.pos_bub();
+        const int dist = sound_distance( ppos, p );
+        const int heard_v = sfx::get_heard_volume( p );
+        if( heard_v > 0 && dist <= std::max( 24, vol + 6 ) ) {
+            const int ang = static_cast<int>( units::to_degrees( sfx::get_heard_angle( p ) ) );
+            const int8_t ind = get_map().is_outside( ppos ) ? 0 : 1;
+            const int8_t ngt = is_night( calendar::turn ) ? 1 : 0;
+            ccb_bridge::state().push_soundpack_event(
+                0, id, variant.empty() ? std::string_view( "default" ) : std::string_view( variant ),
+                std::clamp( heard_v, 1, 128 ), ang, -1, 0, 0, 0.96f, 1.04f, ind, ngt, seas_str );
+        }
+    }
+
     if( !test_mode && !ambient && vol > 0 && g != nullptr && !id.empty() ) {
         const Character &pc = get_player_character();
         const tripoint_bub_ms ppos = pc.pos_bub();
@@ -122,21 +137,55 @@ void ccb_emit_variant_sfx( std::string_view id, std::string_view variant, int vo
 }
 } // namespace
 
-void sfx::play_variant_sound( std::string_view id, std::string_view variant, int volume, units::angle angle, double,
-                              double )
+void sfx::play_variant_sound( std::string_view id, std::string_view variant, int volume, units::angle angle, double pitch_min,
+                              double pitch_max )
 {
+    if( !test_mode && volume > 0 && !id.empty() ) {
+        const int deg = static_cast<int>( units::to_degrees( angle ) );
+        const float pmin = ( pitch_min > 0.0 ) ? static_cast<float>( pitch_min ) : 1.0f;
+        const float pmax = ( pitch_max >= pmin ) ? static_cast<float>( pitch_max ) : pmin;
+        ccb_bridge::state().push_soundpack_event(
+            0, id, variant.empty() ? std::string_view( "default" ) : variant,
+            volume, deg, -1, 0, 0, pmin, pmax );
+    }
     const float rad = static_cast<float>( units::to_radians( angle ) );
     const float pan = std::clamp( std::sin( rad ), -0.95f, 0.95f );
     ccb_emit_variant_sfx( id, variant, volume, pan );
 }
 void sfx::play_variant_sound( std::string_view id, std::string_view variant, int volume )
 {
+    if( !test_mode && volume > 0 && !id.empty() ) {
+        ccb_bridge::state().push_soundpack_event(
+            0, id, variant.empty() ? std::string_view( "default" ) : variant,
+            volume, 0, -1, 0, 0, 1.0f, 1.0f );
+    }
     ccb_emit_variant_sfx( id, variant, volume, 0.0f );
 }
-void sfx::play_ambient_variant_sound( std::string_view, std::string_view, int, channel, int,
-                                      double, int ) { }
-void sfx::play_activity_sound( std::string_view, std::string_view, int ) { }
-void sfx::end_activity_sounds() { }
+void sfx::play_ambient_variant_sound( std::string_view id, std::string_view variant, int volume, channel ch, int fade_in,
+                                      double pitch, int loops )
+{
+    if( !test_mode && volume > 0 && !id.empty() ) {
+        const float p = ( pitch > 0.0 ) ? static_cast<float>( pitch ) : 1.0f;
+        ccb_bridge::state().push_soundpack_event(
+            1, id, variant.empty() ? std::string_view( "default" ) : variant,
+            volume, 0, static_cast<int>( ch ), fade_in, loops, p, p );
+    }
+}
+void sfx::play_activity_sound( std::string_view id, std::string_view variant, int volume )
+{
+    if( !test_mode && volume > 0 && !id.empty() ) {
+        ccb_bridge::state().push_soundpack_event(
+            3, id, variant.empty() ? std::string_view( "default" ) : variant,
+            volume, 0, static_cast<int>( channel::player_activities ), 0, 0, 1.0f, 1.0f );
+    }
+}
+void sfx::end_activity_sounds()
+{
+    if( !test_mode ) {
+        ccb_bridge::state().push_soundpack_event(
+            4, "", "", 0, 0, static_cast<int>( channel::player_activities ), 150, 0 );
+    }
+}
 
 void sfx::generate_gun_sound( const Character &source_arg, const item &firing, int rpm,
                               int shot_index, std::chrono::steady_clock::time_point burst_start )
@@ -287,6 +336,14 @@ void sfx::generate_gun_sound( const Character &source_arg, const item &firing, i
         ? 1.0f
         : std::clamp( 1.0f - static_cast<float>( dist ) / 34.0f, 0.14f, 0.92f );
 
+    // Also emit CCB soundpack gun event (soundset.json "fire_gun" + weapon typeId variant)
+    {
+        const int sp_vol = std::clamp( static_cast<int>( gain * 100.0f ), 10, 128 );
+        const int ang = ( src == ppos ) ? 0 : static_cast<int>( units::to_degrees( sfx::get_heard_angle( src ) ) );
+        const std::string sp_id = suppressed ? "fire_gun_dampened" : "fire_gun";
+        st.push_soundpack_event( 0, sp_id, gun_s, sp_vol, ang, -1, 0, 0, 0.96f, 1.04f, indoors ? 1 : 0, -1 );
+    }
+
     st.push_audio_event(
         CCB_SFX_GUNSHOT, sub,
         src.x(), src.y(), src.z(),
@@ -316,6 +373,17 @@ void sfx::generate_melee_sound( const item &weapon, const tripoint_bub_ms &sourc
     auto &st = ccb_bridge::state();
     const float weight_hint = weapon.is_null() ? 1.0f : static_cast<float>( std::clamp<int>( weapon.volume() / 250_ml, 1, 12 ) );
     st.push_audio_event( CCB_SFX_MELEE, CCB_MELEE_SWING, source.x(), source.y(), source.z(), gain * 0.65f, pan, weight_hint, 0, 0, 0, 0, aflags );
+    {
+        const int sp_vol = std::clamp( static_cast<int>( gain * 95.0f ), 10, 128 );
+        const int ang = static_cast<int>( units::to_degrees( sfx::get_heard_angle( target ) ) );
+        const std::string weap_var = weapon.is_null() ? "default" : weapon.typeId().str();
+        if( !hit ) {
+            st.push_soundpack_event( 0, "melee_swing", weap_var, sp_vol, ang, -1, 0, 0, 0.95f, 1.05f, indoors ? 1 : 0, -1 );
+        } else {
+            const char *hid = ( targ_mon && material == "steel" ) ? "melee_hit_metal" : "melee_hit_flesh";
+            st.push_soundpack_event( 0, hid, weap_var, sp_vol, ang, -1, 0, 0, 0.95f, 1.05f, indoors ? 1 : 0, -1 );
+        }
+    }
     if( hit ) {
         const uint8_t hit_sub = ( targ_mon && material == "steel" ) ? CCB_MELEE_HIT_METAL : CCB_MELEE_HIT_FLESH;
         st.push_audio_event( CCB_SFX_MELEE, hit_sub, target.x(), target.y(), target.z(), gain, pan, weight_hint, 0, 0, 38, 0, aflags );
@@ -355,6 +423,12 @@ void sfx::do_projectile_hit( const Creature &target )
     const float pan = std::clamp( static_cast<float>( tpos.x() - ppos.x() ) / 18.0f, -0.95f, 0.95f );
     const float gain = std::clamp( 0.82f - static_cast<float>( dist ) / 28.0f, 0.12f, 0.82f );
     const uint8_t aflags = !get_map().is_outside( ppos ) ? CCB_AUDIO_FLAG_INDOORS : 0u;
+    {
+        const int sp_vol = std::clamp( static_cast<int>( gain * 95.0f ), 10, 128 );
+        const int ang = static_cast<int>( units::to_degrees( sfx::get_heard_angle( tpos ) ) );
+        const char *var = ( sub == CCB_HIT_METAL ) ? "hit_metal" : ( sub == CCB_HIT_WALL ? "hit_wall" : "hit_flesh" );
+        st.push_soundpack_event( 0, "bullet_hit", var, sp_vol, ang, -1, 0, 0, 0.95f, 1.05f, ( aflags & CCB_AUDIO_FLAG_INDOORS ) ? 1 : 0, -1 );
+    }
     st.push_audio_event( CCB_SFX_PROJECTILE_HIT, sub, tpos.x(), tpos.y(), tpos.z(), gain, pan, 4.0f, st.active_burst_id, 0, delay_ms, st.active_shot_index, aflags );
 }
 
@@ -369,10 +443,77 @@ void sfx::do_footstep( const Character &ch )
     }
     const tripoint_bub_ms ppos = pc.pos_bub();
     const bool indoors = !get_map().is_outside( ppos );
+    const std::string ter_id = get_map().ter( ppos )->id.str();
+    ccb_bridge::state().push_soundpack_event( 0, "plmove", ter_id, 55, 0, -1, 0, 0, 0.94f, 1.06f, indoors ? 1 : 0, -1 );
     ccb_bridge::state().push_audio_event( CCB_SFX_FOOTSTEP, 1u, ppos.x(), ppos.y(), ppos.z(), 0.28f, 0.0f, 1.0f, 0, 0, 0, 0, indoors ? CCB_AUDIO_FLAG_INDOORS : 0u );
 }"""
 
 text = replace_exact(text, old_stubs, new_hooks, "sfx_headless_hooks")
+
+# 4. Also hook fade_audio_channel / stop_sound_effect_fade / do_player_death_hurt / do_obstacle / 6-arg play_variant_sound
+text = replace_exact(
+    text,
+    """void sfx::fade_audio_group( group, int ) { }
+void sfx::fade_audio_channel( channel, int ) { }""",
+    """void sfx::fade_audio_group( group, int ms ) {
+    if( !test_mode ) {
+        ccb_bridge::state().push_soundpack_event( 5, "", "", 0, 0, -1, ms, 0 );
+    }
+}
+void sfx::fade_audio_channel( channel ch, int ms ) {
+    if( !test_mode ) {
+        const uint8_t k = ( ch == channel::any ) ? 5 : 2;
+        ccb_bridge::state().push_soundpack_event( k, "", "", 0, 0, static_cast<int>( ch ), ms, 0 );
+    }
+}""",
+    "fade_audio_hooks",
+)
+
+text = replace_exact(
+    text,
+    """void sfx::stop_sound_effect_fade( channel, int ) { }
+void sfx::stop_sound_effect_timed( channel, int ) { }
+void sfx::do_player_death_hurt( const Character &, bool ) { }
+void sfx::do_low_stamina_sfx() { }
+void sfx::do_obstacle( std::string_view ) { }
+void sfx::play_variant_sound( std::string_view, std::string_view, std::string_view,
+                              const std::optional<bool> &, const std::optional<bool> &, int ) { }""",
+    """void sfx::stop_sound_effect_fade( channel ch, int ms ) {
+    if( !test_mode ) {
+        ccb_bridge::state().push_soundpack_event( 2, "", "", 0, 0, static_cast<int>( ch ), ms, 0 );
+    }
+}
+void sfx::stop_sound_effect_timed( channel ch, int ms ) {
+    if( !test_mode ) {
+        ccb_bridge::state().push_soundpack_event( 2, "", "", 0, 0, static_cast<int>( ch ), ms, 0 );
+    }
+}
+void sfx::do_player_death_hurt( const Character &target, bool death ) {
+    if( !test_mode ) {
+        const bool male = target.get_gender();
+        const char *id = death ? "clean_up_at_end" : "deal_damage";
+        const char *var = death ? ( male ? "death_m" : "death_f" ) : ( male ? "hurt_m" : "hurt_f" );
+        ccb_bridge::state().push_soundpack_event( 0, id, var, 90, 0, -1, 0, 0, 0.96f, 1.04f );
+    }
+}
+void sfx::do_low_stamina_sfx() { }
+void sfx::do_obstacle( std::string_view obst ) {
+    if( !test_mode && !obst.empty() ) {
+        ccb_bridge::state().push_soundpack_event( 0, "plmove", obst, 70, 0, -1, 0, 0, 0.95f, 1.05f );
+    }
+}
+void sfx::play_variant_sound( std::string_view id, std::string_view variant, std::string_view season,
+                              const std::optional<bool> &indoors, const std::optional<bool> &night, int volume ) {
+    if( !test_mode && volume > 0 && !id.empty() ) {
+        const int8_t ind = indoors.has_value() ? ( *indoors ? 1 : 0 ) : -1;
+        const int8_t ngt = night.has_value() ? ( *night ? 1 : 0 ) : -1;
+        ccb_bridge::state().push_soundpack_event(
+            0, id, variant.empty() ? std::string_view( "default" ) : variant,
+            volume, 0, -1, 0, 0, 1.0f, 1.0f, ind, ngt, season );
+    }
+}""",
+    "extra_sfx_hooks",
+)
 
 dst_path.parent.mkdir(parents=True, exist_ok=True)
 if not dst_path.exists() or dst_path.read_text(encoding="utf-8") != text:

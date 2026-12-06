@@ -26,7 +26,25 @@ const COMPACT_CELL := Vector2i(7, 16)
 const DEFAULT_GRID_MIN := Vector2i(640, 480)
 const UI_FONT_PATH := "res://art/fonts/SarasaFixedSC-Regular.ttf"
 const FALLBACK_FONT_PATH := "res://art/fonts/unifont.ttf"
+const FONT_SIZE_TITLE := 13
+const FONT_SIZE_BODY := 12
+const FONT_SIZE_COMPACT := 11
+const FONT_SIZE_TINY := 10
+const DEFAULT_UI_PRIMARY := Color(0.31, 0.90, 0.98, 1.0)
+const DEFAULT_UI_SECONDARY := Color(0.41, 0.43, 0.48, 1.0)
+const UI_THEME_PRESETS := [
+	{"name": "赛博青蓝", "primary": Color(0.31, 0.90, 0.98, 1.0), "secondary": Color(0.41, 0.43, 0.48, 1.0)},
+	{"name": "终端翠绿", "primary": Color(0.24, 0.94, 0.44, 1.0), "secondary": Color(0.27, 0.45, 0.32, 1.0)},
+	{"name": "琥珀废土", "primary": Color(0.96, 0.72, 0.22, 1.0), "secondary": Color(0.50, 0.40, 0.24, 1.0)},
+	{"name": "绯红警戒", "primary": Color(0.98, 0.36, 0.38, 1.0), "secondary": Color(0.48, 0.28, 0.31, 1.0)},
+	{"name": "幽紫夜影", "primary": Color(0.73, 0.50, 0.98, 1.0), "secondary": Color(0.39, 0.32, 0.50, 1.0)},
+	{"name": "极简纯白", "primary": Color(0.92, 0.94, 0.96, 1.0), "secondary": Color(0.38, 0.40, 0.44, 1.0)},
+]
+static var _ui_primary: Color = DEFAULT_UI_PRIMARY
+static var _ui_secondary: Color = DEFAULT_UI_SECONDARY
 static var _ui_font: Font
+static var _ui_font_medium: FontVariation
+static var _ui_font_bold: FontVariation
 const SEPARATOR := Color(0.55, 0.23, 0.38, 0.80) # exact ImGuiCol_Separator from default_style.json!
 
 # Classic 16-color curses palette (exact CCB color.cpp)
@@ -84,6 +102,121 @@ static func interface_font() -> Font:
 			system.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 			_ui_font = system
 	return _ui_font
+
+
+static func interface_font_medium() -> Font:
+	if _ui_font_medium == null:
+		var base := interface_font()
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.variation_embolden = 0.28
+		_ui_font_medium = fv
+	return _ui_font_medium
+
+
+static func interface_font_bold() -> Font:
+	if _ui_font_bold == null:
+		var base := interface_font()
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.variation_embolden = 0.58
+		_ui_font_bold = fv
+	return _ui_font_bold
+
+
+static func draw_text_crisp(canvas: CanvasItem, font: Font, pos: Vector2, text: String,
+		align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, font_size := FONT_SIZE_BODY, color := C_LTGRAY) -> void:
+	if font == null or text.is_empty():
+		return
+	var snapped := snap_text_position(canvas, pos)
+	canvas.draw_string(font, snapped, text, align, width, font_size, color)
+
+
+static func accent_primary() -> Color:
+	return _ui_primary
+
+
+static func accent_secondary() -> Color:
+	return _ui_secondary
+
+
+static func title_focused_bg() -> Color:
+	return Color(_ui_primary.r * 0.16, _ui_primary.g * 0.16, _ui_primary.b * 0.18, 0.98)
+
+
+static func title_unfocused_bg() -> Color:
+	return Color(_ui_secondary.r * 0.13, _ui_secondary.g * 0.13, _ui_secondary.b * 0.15, 0.98)
+
+
+static func button_active_bg() -> Color:
+	return Color(_ui_primary.r * 0.17, _ui_primary.g * 0.17, _ui_primary.b * 0.19, 1.0)
+
+
+static func button_hover_bg() -> Color:
+	return Color(_ui_primary.r * 0.25, _ui_primary.g * 0.25, _ui_primary.b * 0.28, 1.0)
+
+
+static func set_ui_colors(primary: Color, secondary: Color, user_dir := "") -> void:
+	_ui_primary = Color(primary.r, primary.g, primary.b, 1.0)
+	_ui_secondary = Color(secondary.r, secondary.g, secondary.b, 1.0)
+	if not user_dir.is_empty():
+		save_ui_colors(user_dir)
+
+
+static func reset_ui_colors(user_dir := "") -> void:
+	set_ui_colors(DEFAULT_UI_PRIMARY, DEFAULT_UI_SECONDARY, user_dir)
+
+
+static func load_ui_colors(user_dir: String) -> void:
+	if user_dir.is_empty():
+		return
+	var path := user_dir.path_join("cecp_ui_theme.json")
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		var p_hex := str(parsed.get("primary", ""))
+		var s_hex := str(parsed.get("secondary", ""))
+		if not p_hex.is_empty():
+			_ui_primary = Color.html(p_hex)
+			_ui_primary.a = 1.0
+		if not s_hex.is_empty():
+			_ui_secondary = Color.html(s_hex)
+			_ui_secondary.a = 1.0
+
+
+static func save_ui_colors(user_dir: String) -> void:
+	if user_dir.is_empty():
+		return
+	var path := user_dir.path_join("cecp_ui_theme.json")
+	var out := {
+		"primary": "#" + _ui_primary.to_html(false),
+		"secondary": "#" + _ui_secondary.to_html(false),
+	}
+	var fa := FileAccess.open(path, FileAccess.WRITE)
+	if fa != null:
+		fa.store_string(JSON.stringify(out, "\t"))
+		fa.close()
+
+
+static func style_toolbar_button(button: Button, active := false) -> void:
+	var pri := accent_primary()
+	var sec := accent_secondary()
+	var norm_bg := button_active_bg() if active else Color(0.045, 0.052, 0.068, 1.0)
+	var norm_bd := Color(pri.r, pri.g, pri.b, 0.95) if active else Color(sec.r * 0.80, sec.g * 0.80, sec.b * 0.85, 0.92)
+	var hov_bg := button_hover_bg() if active else Color(sec.r * 0.24, sec.g * 0.24, sec.b * 0.28, 1.0)
+	var press_bg := Color(pri.r * 0.30, pri.g * 0.30, pri.b * 0.34, 1.0)
+	button.add_theme_font_override("font", interface_font())
+	button.add_theme_font_size_override("font_size", FONT_SIZE_BODY)
+	button.add_theme_stylebox_override("normal", box(norm_bg, norm_bd, 7, 2, 1))
+	button.add_theme_stylebox_override("hover", box(hov_bg, pri, 7, 2, 1))
+	button.add_theme_stylebox_override("pressed", box(press_bg, C_WHITE, 7, 2, 1))
+	button.add_theme_stylebox_override("disabled", box(BG_BLACK, Color(0.22, 0.22, 0.25, 0.6), 7, 2, 1))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_color_override("font_color", pri if active else C_LTGRAY)
+	button.add_theme_color_override("font_hover_color", C_WHITE)
+	button.add_theme_color_override("font_pressed_color", C_YELLOW)
+	button.add_theme_color_override("font_disabled_color", C_DKGRAY)
 
 
 static func _load_font(path: String) -> FontFile:
@@ -259,8 +392,17 @@ static func mk_lbl(parent: Node, text: String, size := 13, color := C_LTGRAY, wr
 
 
 static func ccb_markup_to_bbcode(raw: String) -> String:
-	# Converts vanilla CCB <color_light_cyan>...</color> tags (zh_CN.title & zh_CN.motd) to Godot BBCode.
+	# Converts vanilla CCB <color_*> and semantic <good>/<bad>/<info>/<stat>/<header> tags to Godot BBCode.
 	# Handles unclosed line-end tags cleanly as in Cataclysm-Cleanwater-Bomb/data/title/zh_CN.title!
+	var semantic := {
+		"good": "33ff33",
+		"bad": "ff5555",
+		"info": "55ffff",
+		"neutral": "ffff55",
+		"stat": "ffffff",
+		"header": "ffffff",
+		"bold": "ffffff",
+	}
 	var lines := raw.replace("\r\n", "\n").split("\n")
 	var out_lines := PackedStringArray()
 	for line in lines:
@@ -268,12 +410,31 @@ static func ccb_markup_to_bbcode(raw: String) -> String:
 		var open_count := 0
 		for tag: String in TAG_HEX:
 			var tok := "<%s>" % tag
-			while s.find(tok) >= 0:
+			if s.find(tok) >= 0:
+				open_count += s.count(tok)
 				s = s.replace(tok, "[color=#%s]" % TAG_HEX[tag])
-				open_count += 1
+		for stag: String in semantic:
+			var stok := "<%s>" % stag
+			var etok := "</%s>" % stag
+			if s.find(stok) >= 0:
+				open_count += s.count(stok)
+				s = s.replace(stok, "[color=#%s]" % semantic[stag])
+			if s.find(etok) >= 0:
+				open_count -= s.count(etok)
+				s = s.replace(etok, "[/color]")
 		var close_hits := s.count("</color>")
 		s = s.replace("</color>", "[/color]")
 		open_count -= close_hits
+		# Strip any unknown remaining <color_...> tags gracefully
+		while true:
+			var idx := s.find("<color_")
+			if idx < 0:
+				break
+			var end_idx := s.find(">", idx)
+			if end_idx < 0:
+				break
+			s = s.substr(0, idx) + "[color=#cccccc]" + s.substr(end_idx + 1)
+			open_count += 1
 		while open_count > 0:
 			s += "[/color]"
 			open_count -= 1
