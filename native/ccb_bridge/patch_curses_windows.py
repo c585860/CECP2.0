@@ -61,7 +61,23 @@ void ccb_bridge::show_scrollable_text( const std::function<catacurses::window()>
          "        ui.position_from_window( w );\n    };\n    screen_resize_cb( ui );")
 
 elif source.stem == "options":
-    text = '#include "bridge_window_layers.hpp"\n' + text
+    text = '#include "bridge_state.hpp"\n#include "bridge_tileset_options.hpp"\n#include "bridge_window_layers.hpp"\n' + text
+    # Godot handles sound effects in the desktop build.
+    edit("effect_option_hide = COPT_NO_SOUND_HIDE;", "effect_option_hide = COPT_NO_HIDE;")
+    cache = "void options_manager::update_options_cache()\n{\n"
+    edit(cache, cache + """    const float gain = ::get_option<bool>( "SOUND_ENABLED" ) ?
+                       ::get_option<int>( "SOUND_EFFECT_VOLUME" ) / 100.0f : 0.0f;
+    ccb_bridge::state().sound_effect_gain.store( gain, std::memory_order_relaxed );
+    ccb_bridge::refresh_active_tileset_config();
+""")
+    # Publish previews and rollbacks on the CCB thread before the next frame.
+    select_option = "                        on_select_option( cOPTIONS[curr_item.data] );"
+    edit(select_option, select_option + """
+                        if( curr_item.data == "TILES" || curr_item.data == "USE_TILES" ) {
+                            ccb_bridge::refresh_active_tileset_config();
+                        }""")
+    restore_options = "            OPTIONS = OPTIONS_OLD;"
+    edit(restore_options, restore_options + "\n            ccb_bridge::refresh_active_tileset_config();")
     edit("    ui_adaptor ui;\n    ui.on_screen_resize( init_windows );\n    init_windows( ui );",
          "    ui_adaptor ui;\n    ccb_bridge::ModalScope modal( &ui );\n    ui.on_screen_resize( init_windows );\n    init_windows( ui );")
     edit("    const int iWorldOffset = world_options_only ? 2 : 0;",

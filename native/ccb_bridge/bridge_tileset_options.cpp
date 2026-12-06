@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Defined in CCB's src/options.cpp (populated by options_manager::build_tilesets_list())
@@ -31,7 +32,9 @@ namespace ccb_bridge {
 
 namespace {
 
-std::mutex g_ts_mtx;
+std::mutex g_active_tileset_mutex;
+TilesetConfig g_active_tileset;
+std::mutex g_looks_like_mutex;
 std::string g_looks_like_cache;
 size_t g_looks_like_ter_count = 0;
 
@@ -132,7 +135,6 @@ void discover_extra_tileset_folders(std::vector<options_manager::id_and_option> 
 } // namespace
 
 void enable_native_tileset_options() {
-    std::lock_guard<std::mutex> lk(g_ts_mtx);
     options_manager &om = get_options();
     if (!om.has_option("USE_TILES") || !om.has_option("TILES")) {
         return;
@@ -191,8 +193,7 @@ void enable_native_tileset_options() {
     om.get_option("TILES").setPrerequisite("USE_TILES");
 }
 
-TilesetConfig get_active_tileset_config() {
-    std::lock_guard<std::mutex> lk(g_ts_mtx);
+static TilesetConfig resolve_active_tileset_config() {
     TilesetConfig cfg;
     options_manager &om = get_options();
     if (!om.has_option("TILES")) {
@@ -222,8 +223,19 @@ TilesetConfig get_active_tileset_config() {
     return cfg;
 }
 
+void refresh_active_tileset_config() {
+    TilesetConfig cfg = resolve_active_tileset_config();
+    std::lock_guard<std::mutex> lk(g_active_tileset_mutex);
+    g_active_tileset = std::move(cfg);
+}
+
+TilesetConfig get_active_tileset_config() {
+    std::lock_guard<std::mutex> lk(g_active_tileset_mutex);
+    return g_active_tileset;
+}
+
 const std::string &get_looks_like_table() {
-    std::lock_guard<std::mutex> lk(g_ts_mtx);
+    std::lock_guard<std::mutex> lk(g_looks_like_mutex);
     const size_t cur_ter_count = ter_t::count();
     if (cur_ter_count > 1 && cur_ter_count == g_looks_like_ter_count && !g_looks_like_cache.empty()) {
         return g_looks_like_cache;

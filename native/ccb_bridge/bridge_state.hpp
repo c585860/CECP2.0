@@ -150,6 +150,7 @@ struct BridgeState {
     // Real-time physical combat & world audio event ring buffer (gunshots, bursts, explosions, hits)
     std::mutex audio_mtx;
     std::deque<CcbAudioEvent> audio_ring;
+    std::atomic<float> sound_effect_gain{1.0f};
     std::atomic<uint64_t> next_audio_id{1};
     std::atomic<uint64_t> next_burst_id{1};
 
