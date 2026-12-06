@@ -44,6 +44,7 @@ var _resolved_tall: PackedByteArray = PackedByteArray()
 var _resolved_field_int_cache: Dictionary = {} # "fd_id|int" -> Dictionary tile entry
 var _resolved_season := ""
 var _last_cap_rad := Vector2i.ZERO
+var _mouse_world_tile := Vector2i(-99999, -99999)
 
 
 func build(font: Font) -> void:
@@ -181,14 +182,24 @@ func screen_to_world_tile(viewport_pos: Vector2) -> Vector2i:
 
 
 func note_mouse_global(viewport_pos: Vector2) -> void:
-	if not _has_world or _lighting == null or not visible:
-		return
-	if float(_snapshot.get("player_light", 0.0)) < 12.0:
+	if not _has_world or not visible:
 		return
 	var local_p := make_canvas_position_local(viewport_pos)
 	var wp := Vector2(_view_origin_world.x + local_p.x / float(tile_px), _view_origin_world.y + local_p.y / float(tile_px))
+	var mtile := Vector2i(int(floor(wp.x)), int(floor(wp.y)))
+	if mtile != _mouse_world_tile:
+		_mouse_world_tile = mtile
+		if _overlay_layer != null:
+			_overlay_layer.queue_redraw()
+	if _lighting == null or float(_snapshot.get("player_light", 0.0)) < 12.0:
+		return
 	var p_center := Vector2(_snapshot.get("player", Vector2i.ZERO)) + Vector2(0.5, 0.5)
 	_lighting.set_player_aim_dir(wp - p_center)
+
+
+func redraw_overlays() -> void:
+	if _overlay_layer != null:
+		_overlay_layer.queue_redraw()
 
 
 func get_view_center_tile() -> Vector2i:
@@ -684,7 +695,7 @@ func _draw_surface_mask() -> void:
 func _draw_world_overlays() -> void:
 	if not _has_world or _effects == null:
 		return
-	_effects.draw_overlays(_overlay_layer, _snapshot, _view_origin_world, float(tile_px), _ui_font)
+	_effects.draw_overlays(_overlay_layer, _snapshot, _view_origin_world, float(tile_px), _ui_font, _mouse_world_tile)
 
 
 func _draw_additive_vfx() -> void:

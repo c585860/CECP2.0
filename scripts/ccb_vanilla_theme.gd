@@ -40,8 +40,16 @@ const UI_THEME_PRESETS := [
 	{"name": "幽紫夜影", "primary": Color(0.73, 0.50, 0.98, 1.0), "secondary": Color(0.39, 0.32, 0.50, 1.0)},
 	{"name": "极简纯白", "primary": Color(0.92, 0.94, 0.96, 1.0), "secondary": Color(0.38, 0.40, 0.44, 1.0)},
 ]
+const HP_BAR_MODES := [
+	["smart", "智能(受伤+鼠标)"],
+	["always", "始终显示"],
+	["mouse", "仅鼠标附近"],
+	["injured", "仅受伤"],
+	["off", "关闭"],
+]
 static var _ui_primary: Color = DEFAULT_UI_PRIMARY
 static var _ui_secondary: Color = DEFAULT_UI_SECONDARY
+static var _hp_bar_mode := "smart"
 static var _ui_font: Font
 static var _ui_font_medium: FontVariation
 static var _ui_font_bold: FontVariation
@@ -167,6 +175,19 @@ static func reset_ui_colors(user_dir := "") -> void:
 	set_ui_colors(DEFAULT_UI_PRIMARY, DEFAULT_UI_SECONDARY, user_dir)
 
 
+static func get_hp_bar_mode() -> String:
+	return _hp_bar_mode
+
+
+static func set_hp_bar_mode(mode: String, user_dir := "") -> void:
+	for entry in HP_BAR_MODES:
+		if str(entry[0]) == mode:
+			_hp_bar_mode = mode
+			if not user_dir.is_empty():
+				save_ui_colors(user_dir)
+			return
+
+
 static func load_ui_colors(user_dir: String) -> void:
 	if user_dir.is_empty():
 		return
@@ -183,6 +204,9 @@ static func load_ui_colors(user_dir: String) -> void:
 		if not s_hex.is_empty():
 			_ui_secondary = Color.html(s_hex)
 			_ui_secondary.a = 1.0
+		var hm := str(parsed.get("hp_bar_mode", ""))
+		if not hm.is_empty():
+			set_hp_bar_mode(hm)
 
 
 static func save_ui_colors(user_dir: String) -> void:
@@ -192,6 +216,7 @@ static func save_ui_colors(user_dir: String) -> void:
 	var out := {
 		"primary": "#" + _ui_primary.to_html(false),
 		"secondary": "#" + _ui_secondary.to_html(false),
+		"hp_bar_mode": _hp_bar_mode,
 	}
 	var fa := FileAccess.open(path, FileAccess.WRITE)
 	if fa != null:

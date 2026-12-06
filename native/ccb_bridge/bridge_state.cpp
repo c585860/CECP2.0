@@ -276,7 +276,13 @@ void BridgeState::publish_frame() {
     hdr.cursor_x = cur_x;
     hdr.cursor_y = cur_y;
     hdr.in_game = (g != nullptr && g->w_terrain) ? 1 : 0;
-    hdr.is_looking = (g != nullptr && g->w_terrain && get_avatar().view_offset != tripoint_rel_ms::zero) ? 1 : 0;
+    // Subtract CCB's automatic driving_view_offset so driving a vehicle NEVER triggers is_looking or reverts to vanilla UI!
+    bool looking_now = false;
+    if (g != nullptr && g->w_terrain) {
+        const tripoint_rel_ms eff_off = get_avatar().view_offset - tripoint_rel_ms(g->driving_view_offset, 0);
+        looking_now = (eff_off != tripoint_rel_ms::zero);
+    }
+    hdr.is_looking = looking_now ? 1 : 0;
     hdr.paused = waiting_resume.load(std::memory_order_relaxed) ? 1 : 0;
     hdr.want_text_input = want_text ? 1 : 0;
     hdr.pad_hdr[0] = hdr.pad_hdr[1] = hdr.pad_hdr[2] = 0;

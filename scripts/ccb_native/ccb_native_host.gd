@@ -337,6 +337,8 @@ func _on_ui_theme_changed() -> void:
 		_top_bar_panel.refresh_theme()
 	if _term_overlay != null:
 		_term_overlay.queue_redraw()
+	if _gpu_view != null and _gpu_view.has_method("redraw_overlays"):
+		_gpu_view.redraw_overlays()
 
 
 func _send_in_game_hotkey(kc: int, kt: String) -> void:

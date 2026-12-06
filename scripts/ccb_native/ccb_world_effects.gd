@@ -12,10 +12,14 @@ const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 
 const TILE_FLAG_OVERLAY := 0x20
 const CRITTER_PLAYER := 0x01
+const CRITTER_HOSTILE := 0x02
+const CRITTER_FRIENDLY := 0x04
 
 const PATH_AUTOMOVE := 1
 const PATH_PREVIEW := 2
 const PATH_DESTINATION := 3
+const PATH_AIM := 4
+const PATH_AIM_TARGET := 5
 
 const OV_HIGHLIGHT := 1
 const OV_HIT_FLASH := 2
@@ -101,6 +105,16 @@ var _env_player_in := false
 var _shake_trauma := 0.0
 var _shake_offset := Vector2.ZERO
 
+# Modern RimWorld-style 60 FPS Free-Floating Damage Numbers & Smooth Creature HP Drain Trails
+var _float_nums: Array = []          # [{pos, vel, drag, age, dur, text, color, is_crit, scale_peak}]
+var _critter_prev_hp: Dictionary = {} # uid -> {hp_cur, hp_max, pos, flags}
+var _critter_hp_trail: Dictionary = {} # uid -> {ratio, hold}
+var _seen_sct_times: Dictionary = {}  # "x|y|txt" -> float anim_time
+var _recent_hp_dmg: Dictionary = {}   # "x|y" -> float anim_time
+var _float_spawn_seq := 0
+var _has_draining_hp_trails := false
+var _last_mouse_world_tile := Vector2i(-99999, -99999)
+
 # Verification telemetry
 var total_vfx_spawned := 0
 var total_muzzle_flashes := 0
@@ -122,6 +136,12 @@ func reset() -> void:
 	_fire_emitters.clear()
 	_heat_wisps.clear()
 	_ambient_motes.clear()
+	_float_nums.clear()
+	_critter_prev_hp.clear()
+	_critter_hp_trail.clear()
+	_seen_sct_times.clear()
+	_recent_hp_dmg.clear()
+	_has_draining_hp_trails = false
 	_wet_boots_steps = 0
 	_prev_step_tile = Vector2i(-99999, -99999)
 	_has_player = false
@@ -129,6 +149,30 @@ func reset() -> void:
 	_has_animated_fx = false
 	_shake_trauma = 0.0
 	_shake_offset = Vector2.ZERO
+
+
+func spawn_floating_text(world_pos: Vector2, text: String, col: Color, is_crit := false) -> void:
+	if text.is_empty():
+		return
+	_float_spawn_seq += 1
+	var r1 := _rng_f(_float_spawn_seq * 7919, 17)
+	var r2 := _rng_f(_float_spawn_seq * 7919, 31)
+	# Fan out consecutive numbers cleanly around the target like RimWorld (27, 12, 27)
+	var fan_x := (r1 - 0.5) * 0.62
+	var fan_y := (r2 - 0.5) * 0.28
+	_float_nums.append({
+		"pos": world_pos + Vector2(fan_x, -0.18 + fan_y),
+		"vel": Vector2((r1 - 0.5) * 0.85, -(1.65 + r2 * 0.55) * (1.18 if is_crit else 1.0)),
+		"drag": 2.15,
+		"age": 0.0,
+		"dur": 1.38 if is_crit else 1.15,
+		"text": text,
+		"color": col,
+		"is_crit": is_crit,
+		"scale_peak": 1.62 if is_crit else 1.34,
+	})
+	while _float_nums.size() > 48:
+		_float_nums.pop_front()
 
 
 func _rng_f(seed_v: int, salt: int) -> float:
@@ -156,9 +200,12 @@ func sync_snapshot(snap: Dictionary) -> void:
 	var z := int(snap.get("z", 0))
 	var p_tile: Vector2i = snap.get("player", Vector2i.ZERO)
 	var p_vec := Vector2(p_tile)
-	if not _has_player or z != _last_z:
+	var z_changed := (not _has_player) or (z != _last_z)
+	if z_changed:
 		_critter_visual.clear()
 		_critter_target.clear()
+		_critter_prev_hp.clear()
+		_critter_hp_trail.clear()
 		_settled_casings.clear()
 		_ground_scorch.clear()
 		_footprints.clear()
@@ -225,10 +272,42 @@ func sync_snapshot(snap: Dictionary) -> void:
 		var uid := int(cd.get("uid", 0))
 		if uid == 0:
 			continue
-		var tgt := Vector2(float(cd.get("x", 0)), float(cd.get("y", 0)))
+		var cx := int(cd.get("x", 0))
+		var cy := int(cd.get("y", 0))
+		var tgt := Vector2(float(cx), float(cy))
+		var cflags := int(cd.get("flags", 0))
+		var hp_cur := int(cd.get("hp_cur", -1))
+		var hp_max := int(cd.get("hp_max", 0))
+		if hp_max <= 0:
+			hp_max = 100
+			hp_cur = int(cd.get("hp_pct", 100))
+		var hp_ratio := clampf(float(hp_cur) / float(maxi(1, hp_max)), 0.0, 1.0)
 		alive_uids[uid] = true
 		_critter_target[uid] = tgt
 		_critter_visual[uid] = tgt
+
+		# Track authoritative HP drops -> spawn RimWorld-style free-floating damage numbers + smooth HP drain trail!
+		if _critter_prev_hp.has(uid) and not z_changed:
+			var prev: Dictionary = _critter_prev_hp[uid]
+			var prev_hp := int(prev.get("hp_cur", hp_cur))
+			if hp_cur < prev_hp and (cflags & CRITTER_PLAYER) == 0:
+				var dmg := prev_hp - hp_cur
+				var is_big := (float(dmg) / float(maxi(1, hp_max)) >= 0.28) or (dmg >= 35)
+				var num_col := Color(1.0, 0.38, 0.24, 1.0) if is_big else Color(1.0, 0.90, 0.26, 1.0)
+				spawn_floating_text(tgt + Vector2(0.5, 0.25), str(dmg), num_col, is_big)
+				_recent_hp_dmg["%d|%d" % [cx, cy]] = _anim_time
+				var tr: Dictionary = _critter_hp_trail.get(uid, {"ratio": float(prev_hp) / float(maxi(1, hp_max)), "hold": 0.0})
+				tr["ratio"] = maxf(float(tr.get("ratio", hp_ratio)), float(prev_hp) / float(maxi(1, hp_max)))
+				tr["hold"] = 0.16
+				_critter_hp_trail[uid] = tr
+			elif hp_cur > prev_hp and (cflags & CRITTER_PLAYER) == 0:
+				var heal := hp_cur - prev_hp
+				if heal >= 2:
+					spawn_floating_text(tgt + Vector2(0.5, 0.25), "+%d" % heal, Color(0.36, 0.96, 0.48, 1.0), false)
+				_critter_hp_trail[uid] = {"ratio": hp_ratio, "hold": 0.0}
+		if not _critter_hp_trail.has(uid):
+			_critter_hp_trail[uid] = {"ratio": hp_ratio, "hold": 0.0}
+		_critter_prev_hp[uid] = {"hp_cur": hp_cur, "hp_max": hp_max, "pos": tgt, "flags": cflags}
 
 	var stale: Array = []
 	for uid in _critter_visual:
@@ -237,6 +316,8 @@ func sync_snapshot(snap: Dictionary) -> void:
 	for uid in stale:
 		_critter_visual.erase(uid)
 		_critter_target.erase(uid)
+		_critter_prev_hp.erase(uid)
+		_critter_hp_trail.erase(uid)
 
 	_cached_overlays.clear()
 	var has_pulsing_ov := false
@@ -266,6 +347,47 @@ func sync_snapshot(snap: Dictionary) -> void:
 
 	var path_pts: Array = snap.get("path_points", [])
 	var sct_list: Array = snap.get("sct", [])
+	# Convert CCB's discrete SCT.vSCT entries into smooth 60 FPS free-floating numbers (deduped against live HP deltas!)
+	if not sct_list.is_empty():
+		var expired_sct: Array = []
+		for k in _seen_sct_times:
+			if _anim_time - float(_seen_sct_times[k]) > 1.8:
+				expired_sct.append(k)
+		for k in expired_sct:
+			_seen_sct_times.erase(k)
+		for s_var in sct_list:
+			var sd: Dictionary = s_var
+			var raw_txt := str(sd.get("text", "")).strip_edges()
+			if raw_txt.is_empty():
+				continue
+			var sx_i := int(sd.get("x", 0))
+			var sy_i := int(sd.get("y", 0))
+			var step_i := int(sd.get("step", 0))
+			var skey := "%d|%d|%s" % [sx_i, sy_i, raw_txt]
+			if _seen_sct_times.has(skey):
+				continue
+			if step_i > 2:
+				_seen_sct_times[skey] = _anim_time
+				continue
+			_seen_sct_times[skey] = _anim_time
+			# Skip numeric SCT if authoritative creature HP drop already spawned the exact number at this tile
+			var tile_key := "%d|%d" % [sx_i, sy_i]
+			var is_num_only := raw_txt.is_valid_int() or (raw_txt.begins_with("-") and raw_txt.substr(1).is_valid_int())
+			if is_num_only and _recent_hp_dmg.has(tile_key) and (_anim_time - float(_recent_hp_dmg[tile_key])) < 0.35:
+				continue
+			var s_col := _unpack_rgba(int(sd.get("rgba", 0xFF4AE8FF)), 1.0)
+			var low_txt := raw_txt.to_lower()
+			var is_crit := ("crit" in low_txt) or ("暴击" in raw_txt) or ("要害" in raw_txt)
+			if is_num_only:
+				var abs_v := absi(int(raw_txt))
+				is_crit = abs_v >= 35
+				s_col = Color(1.0, 0.38, 0.24, 1.0) if is_crit else Color(1.0, 0.90, 0.26, 1.0)
+				raw_txt = str(abs_v)
+			elif ("miss" in low_txt) or ("dodge" in low_txt) or ("未命中" in raw_txt) or ("闪避" in raw_txt) or ("格挡" in raw_txt):
+				s_col = Color(0.76, 0.88, 1.0, 0.96)
+			elif is_crit:
+				s_col = Color(1.0, 0.42, 0.22, 1.0)
+			spawn_floating_text(Vector2(float(sx_i) + 0.5, float(sy_i) + 0.25), raw_txt, s_col, is_crit)
 
 	# Ingest new gunfire / beam / impact / explosion VFX events (with exact burst stagger delay_ms!)
 	var vfx_list: Array = snap.get("vfx_events", [])
@@ -527,7 +649,8 @@ func _spawn_vfx_now(ev: Dictionary) -> void:
 func has_high_fps_activity() -> bool:
 	return _is_gliding or (not _active_vfx.is_empty()) \
 		or (not _pending_vfx.is_empty()) or (not _smoke_puffs.is_empty()) \
-		or (not _debris_bits.is_empty()) or _shake_trauma > 0.005 \
+		or (not _debris_bits.is_empty()) or (not _float_nums.is_empty()) \
+		or _has_draining_hp_trails or _shake_trauma > 0.005 \
 		or ((not _embers.is_empty()) and _fire_emitters.is_empty())
 
 
@@ -814,6 +937,43 @@ func tick(delta: float) -> bool:
 				km.append(m)
 		_ambient_motes = km
 
+	# 60 FPS Free-Floating Damage Numbers (RimWorld-style upward arc + scatter + pop + smooth fade)
+	if not _float_nums.is_empty():
+		var kept_f: Array = []
+		for fn_var in _float_nums:
+			var fn: Dictionary = fn_var
+			var age := float(fn["age"]) + dt
+			fn["age"] = age
+			if age >= float(fn["dur"]):
+				continue
+			var vel: Vector2 = fn["vel"]
+			fn["pos"] = (fn["pos"] as Vector2) + vel * dt
+			# Smooth air drag + gentle upward buoyancy so numbers float gracefully instead of stopping dead
+			vel = vel * exp(-float(fn["drag"]) * dt)
+			vel.y = minf(vel.y, -0.22)
+			fn["vel"] = vel
+			kept_f.append(fn)
+		_float_nums = kept_f
+
+	# Smooth white/gold HP bar damage-drain trail animation
+	_has_draining_hp_trails = false
+	for uid_v in _critter_hp_trail:
+		if not _critter_prev_hp.has(uid_v):
+			continue
+		var info: Dictionary = _critter_prev_hp[uid_v]
+		var target_r := clampf(float(info["hp_cur"]) / float(maxi(1, int(info["hp_max"]))), 0.0, 1.0)
+		var tr: Dictionary = _critter_hp_trail[uid_v]
+		var cur_r := float(tr.get("ratio", target_r))
+		if cur_r > target_r + 0.004:
+			_has_draining_hp_trails = true
+			var hold := float(tr.get("hold", 0.0))
+			if hold > 0.0:
+				tr["hold"] = maxf(0.0, hold - dt)
+			else:
+				tr["ratio"] = maxf(target_r, cur_r - dt * 0.92)
+		else:
+			tr["ratio"] = target_r
+
 	# Exponentially decaying micro-shake
 	if _shake_trauma > 0.005:
 		_shake_trauma = maxf(0.0, _shake_trauma - dt * 3.6)
@@ -874,9 +1034,10 @@ static func _unpack_rgba(rgba: int, alpha_override := -1.0) -> Color:
 # Flying Debris, Brass Casings, Reticles & SCT
 # ==============================================================================
 func draw_overlays(canvas: Control, snap: Dictionary, view_origin_world: Vector2,
-		tile_px: float, ui_font: Font) -> void:
+		tile_px: float, ui_font: Font, mouse_world_tile := Vector2i(-99999, -99999)) -> void:
 	if not bool(snap.get("valid", false)):
 		return
+	_last_mouse_world_tile = mouse_world_tile
 
 	var pulse := 0.5 + 0.5 * sin(_anim_time * 5.2)
 
@@ -1040,37 +1201,27 @@ func draw_overlays(canvas: Control, snap: Dictionary, view_origin_world: Vector2
 			else:
 				canvas.draw_circle(p_px, sz * 0.45, Color(col.r, col.g, col.b, col.a * fade))
 
-	# 3. Look-around / aiming center cursor
-	if bool(snap.get("is_looking", false)):
+	# 3. Look-around center cursor (suppressed when an active aiming sightline already draws its target lock reticle!)
+	var has_aim_route := false
+	var aim_target_tile := Vector2i(-99999, -99999)
+	if not path_pts.is_empty():
+		var first_k := int((path_pts[0] as Dictionary).get("kind", 0))
+		if first_k == PATH_AIM or first_k == PATH_AIM_TARGET:
+			has_aim_route = true
+			var last_pd: Dictionary = path_pts[path_pts.size() - 1]
+			aim_target_tile = Vector2i(int(last_pd.get("x", 0)), int(last_pd.get("y", 0)))
+	if bool(snap.get("is_looking", false)) and not has_aim_route:
 		var center: Vector2i = snap.get("center", Vector2i.ZERO)
 		var cx := (float(center.x) - view_origin_world.x) * tile_px
 		var cy := (float(center.y) - view_origin_world.y) * tile_px
 		var ccol := Color(1.0, 0.92, 0.25, 0.78 + 0.22 * pulse)
 		_draw_corner_reticle(canvas, Rect2(cx + 1.0, cy + 1.0, tile_px - 2.0, tile_px - 2.0), ccol, 2.0)
 
-	# 4. Scrolling Combat Text (SCT)
-	var sct_list: Array = snap.get("sct", [])
-	if ui_font != null and not sct_list.is_empty():
-		var fsize := maxi(12, int(tile_px * 0.48))
-		for s_var in sct_list:
-			var sd: Dictionary = s_var
-			var txt := str(sd.get("text", ""))
-			if txt.is_empty():
-				continue
-			var wx := float(sd.get("x", 0))
-			var wy := float(sd.get("y", 0))
-			var step := float(sd.get("step", 0))
-			var max_st := maxf(1.0, float(sd.get("max_steps", 8)))
-			var alpha := clampf(1.25 - (step / max_st), 0.25, 1.0)
-			var sx := (wx - view_origin_world.x) * tile_px
-			var sy := (wy - view_origin_world.y + 0.72) * tile_px
-			if sx < -tile_px * 3.0 or sy < -tile_px or sx > canvas.size.x + tile_px * 3.0 or sy > canvas.size.y + tile_px:
-				continue
-			var col := _unpack_rgba(int(sd.get("rgba", 0xFFFFFFFF)), alpha)
-			var shadow := Color(0.0, 0.0, 0.0, alpha * 0.85)
-			var pos := Vector2(sx, sy)
-			canvas.draw_string(ui_font, VUI.snap_text_position(canvas, pos + Vector2.ONE), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, shadow)
-			canvas.draw_string(ui_font, VUI.snap_text_position(canvas, pos), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsize, col)
+	# 4. Modern Creature HP Bars (RimWorld-style sleek bar + smooth white damage-drain trail + smart mouse-proximity!)
+	_draw_creature_hp_bars(canvas, snap, view_origin_world, tile_px, ui_font, mouse_world_tile, aim_target_tile)
+
+	# 5. Modern 60 FPS Free-Floating Damage Numbers (replaces frozen ASCII SCT!)
+	_draw_floating_damage_numbers(canvas, view_origin_world, tile_px, ui_font)
 
 
 # ==============================================================================
@@ -1302,11 +1453,157 @@ func draw_additive_vfx(canvas: Control, view_origin_world: Vector2, tpx: float) 
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _draw_creature_hp_bars(canvas: Control, snap: Dictionary, view_origin_world: Vector2,
+		tile_px: float, ui_font: Font, mouse_world_tile: Vector2i, aim_target_tile: Vector2i) -> void:
+	var mode := VUI.get_hp_bar_mode()
+	if mode == "off":
+		return
+	var creatures: Array = snap.get("creatures", [])
+	if creatures.is_empty():
+		return
+	var bar_w := clampf(tile_px * 0.86, 22.0, 44.0)
+	var bar_h := clampf(tile_px * 0.15, 4.0, 6.5)
+	var has_mouse := (mouse_world_tile.x > -90000)
+
+	for c_var in creatures:
+		var cd: Dictionary = c_var
+		var cflags := int(cd.get("flags", 0))
+		if (cflags & CRITTER_PLAYER) != 0:
+			continue
+		var uid := int(cd.get("uid", 0))
+		var hp_cur := int(cd.get("hp_cur", -1))
+		var hp_max := int(cd.get("hp_max", 0))
+		if hp_max <= 0:
+			hp_max = 100
+			hp_cur = int(cd.get("hp_pct", 100))
+		if hp_max <= 0:
+			continue
+		var hp_ratio := clampf(float(hp_cur) / float(hp_max), 0.0, 1.0)
+		var tr_dict: Dictionary = _critter_hp_trail.get(uid, {"ratio": hp_ratio, "hold": 0.0})
+		var trail_ratio := clampf(float(tr_dict.get("ratio", hp_ratio)), hp_ratio, 1.0)
+		var injured := (hp_cur < hp_max) or (trail_ratio > hp_ratio + 0.01)
+
+		var cx := int(cd.get("x", 0))
+		var cy := int(cd.get("y", 0))
+		var ctile := Vector2i(cx, cy)
+		var is_aimed := (ctile == aim_target_tile)
+		var dist_mouse := Vector2(ctile - mouse_world_tile).length() if has_mouse else 999.0
+		var near_mouse := dist_mouse <= 6.5
+
+		var show_bar := false
+		match mode:
+			"always":
+				show_bar = true
+			"injured":
+				show_bar = injured or is_aimed
+			"mouse":
+				show_bar = near_mouse or is_aimed
+			_: # "smart": injured OR within mouse proximity radius OR locked by aim reticle!
+				show_bar = injured or near_mouse or is_aimed
+		if not show_bar:
+			continue
+
+		var vpos := get_creature_visual(uid, Vector2(float(cx), float(cy)))
+		var sx := (vpos.x + 0.5 - view_origin_world.x) * tile_px
+		var sy := (vpos.y + 0.92 - view_origin_world.y) * tile_px
+		if sx < -bar_w or sy < -16.0 or sx > canvas.size.x + bar_w or sy > canvas.size.y + 16.0:
+			continue
+
+		# Subtle distance-based opacity fade when shown purely due to mouse proximity while full HP
+		var alpha := 1.0
+		if not injured and not is_aimed and mode != "always" and near_mouse:
+			alpha = clampf(1.28 - (dist_mouse / 6.8), 0.45, 0.96)
+
+		var bx := roundf(sx - bar_w * 0.5)
+		var by := roundf(sy)
+		# Crisp RimWorld-style dark drop-shadow + recessed dark track
+		canvas.draw_rect(Rect2(bx - 1.0, by - 1.0, bar_w + 2.0, bar_h + 2.0), Color(0.02, 0.02, 0.03, 0.88 * alpha), true)
+		canvas.draw_rect(Rect2(bx, by, bar_w, bar_h), Color(0.14, 0.12, 0.13, 0.92 * alpha), true)
+
+		# Smooth white-gold damage-drain trail behind current HP fill
+		if trail_ratio > hp_ratio + 0.005:
+			canvas.draw_rect(Rect2(bx, by, bar_w * trail_ratio, bar_h), Color(1.0, 0.94, 0.78, 0.92 * alpha), true)
+
+		# Live HP bar fill (hostile: vibrant RimWorld crimson -> urgent bright scarlet; friendly: emerald; neutral: amber)
+		var is_hostile := (cflags & CRITTER_HOSTILE) != 0
+		var is_friendly := (cflags & CRITTER_FRIENDLY) != 0
+		var fill_col: Color
+		if is_friendly:
+			fill_col = Color(0.24, 0.88, 0.52, alpha) if hp_ratio > 0.35 else Color(0.98, 0.78, 0.24, alpha)
+		elif is_hostile:
+			fill_col = Color(0.88, 0.19, 0.18, alpha) if hp_ratio > 0.32 else Color(1.0, 0.36, 0.20, alpha)
+		else:
+			fill_col = Color(0.92, 0.74, 0.22, alpha)
+		if hp_ratio > 0.005:
+			var fw := maxf(2.0, bar_w * hp_ratio)
+			canvas.draw_rect(Rect2(bx, by, fw, bar_h), fill_col, true)
+			# Crisp 1px top highlight sheen for modern readability
+			canvas.draw_rect(Rect2(bx, by, fw, 1.0), Color(1.0, 1.0, 1.0, 0.24 * alpha), true)
+
+		# Crisp numeric HP tag when directly hovered or targeted by aim reticle
+		if ui_font != null and (is_aimed or dist_mouse <= 1.25):
+			var hp_txt := "%d/%d" % [hp_cur, hp_max]
+			var fsz := maxi(9, int(roundf(tile_px * 0.28)))
+			var tw := ui_font.get_string_size(hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+			var tx := roundf(sx - tw * 0.5)
+			var ty := roundf(by + bar_h + float(fsz) + 1.0)
+			canvas.draw_string(ui_font, Vector2(tx + 1.0, ty + 1.0), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, Color(0.0, 0.0, 0.0, 0.88))
+			canvas.draw_string(ui_font, Vector2(tx, ty), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, Color(0.96, 0.96, 0.98, 0.96))
+
+
+func _draw_floating_damage_numbers(canvas: Control, view_origin_world: Vector2,
+		tile_px: float, ui_font: Font) -> void:
+	if _float_nums.is_empty():
+		return
+	var bold_f := VUI.interface_font_bold() if ui_font != null else VUI.interface_font_bold()
+	if bold_f == null:
+		return
+	var base_fsz := clampf(tile_px * 0.44, 12.0, 22.0)
+
+	for fn_var in _float_nums:
+		var fn: Dictionary = fn_var
+		var age := float(fn["age"])
+		var dur := maxf(0.1, float(fn["dur"]))
+		var u := clampf(age / dur, 0.0, 1.0)
+		var pos: Vector2 = fn["pos"]
+		var p_px := (pos - view_origin_world) * tile_px
+		if p_px.x < -64.0 or p_px.y < -64.0 or p_px.x > canvas.size.x + 64.0 or p_px.y > canvas.size.y + 64.0:
+			continue
+
+		# Elastic scale pop (0..0.14s) + crisp hold + smooth tail fade (0.66..1.0)
+		var pop_scale := 1.0
+		if u < 0.14:
+			var pt := u / 0.14
+			pop_scale = lerpf(float(fn["scale_peak"]), 1.0, smoothstep(0.0, 1.0, pt))
+		var alpha := 1.0 - smoothstep(0.64, 1.0, u)
+		if alpha <= 0.02:
+			continue
+
+		var fsz := maxi(11, int(roundf(base_fsz * pop_scale * (1.14 if bool(fn["is_crit"]) else 1.0))))
+		var txt := str(fn["text"])
+		var col: Color = fn["color"]
+		var draw_col := Color(col.r, col.g, col.b, col.a * alpha)
+		var out_col := Color(0.02, 0.02, 0.03, 0.94 * alpha)
+		var tw := bold_f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+		var origin := Vector2(roundf(p_px.x - tw * 0.5), roundf(p_px.y))
+		# Crisp 4-direction + diagonal outline matching RimWorld's iconic readable damage numbers!
+		var off := 1.4 if fsz >= 15 else 1.0
+		canvas.draw_string(bold_f, origin + Vector2(-off, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, out_col)
+		canvas.draw_string(bold_f, origin + Vector2(off, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, out_col)
+		canvas.draw_string(bold_f, origin + Vector2(0.0, -off), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, out_col)
+		canvas.draw_string(bold_f, origin + Vector2(0.0, off), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, out_col)
+		canvas.draw_string(bold_f, origin + Vector2(off, off), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, Color(0.0, 0.0, 0.0, 0.65 * alpha))
+		canvas.draw_string(bold_f, origin, txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, draw_col)
+
+
 func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin_world: Vector2,
 		tile_px: float, pulse: float) -> void:
-	var is_active := int((path_pts[0] as Dictionary).get("kind", PATH_PREVIEW)) == PATH_AUTOMOVE
-	var line_col := Color(0.32, 0.92, 0.72, 0.82) if is_active else Color(0.42, 0.80, 1.0, 0.74)
-	var glow_col := Color(line_col.r, line_col.g, line_col.b, 0.22)
+	var first_kind := int((path_pts[0] as Dictionary).get("kind", PATH_PREVIEW))
+	var is_aim := (first_kind == PATH_AIM or first_kind == PATH_AIM_TARGET)
+	var is_active := (first_kind == PATH_AUTOMOVE)
+	var line_col := Color(1.0, 0.42, 0.24, 0.88) if is_aim else (
+		Color(0.32, 0.92, 0.72, 0.82) if is_active else Color(0.42, 0.80, 1.0, 0.74))
+	var glow_col := Color(line_col.r, line_col.g, line_col.b, 0.26 if is_aim else 0.22)
 
 	var pts := PackedVector2Array()
 	var p_vis := _player_visual if _has_player else Vector2(snap.get("player", Vector2i.ZERO))
@@ -1317,8 +1614,16 @@ func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin
 		pts.append((w - view_origin_world) * tile_px)
 
 	if pts.size() >= 2:
-		canvas.draw_polyline(pts, glow_col, maxf(4.0, tile_px * 0.22), true)
-		canvas.draw_polyline(pts, line_col, maxf(2.0, tile_px * 0.08), true)
+		if is_aim:
+			# Sleek straight tactical laser/sight beam from player straight to target!
+			var p0 := pts[0]
+			var p1 := pts[pts.size() - 1]
+			canvas.draw_line(p0, p1, glow_col, maxf(5.0, tile_px * 0.24), true)
+			canvas.draw_line(p0, p1, line_col, maxf(2.0, tile_px * 0.075), true)
+			canvas.draw_line(p0, p1, Color(1.0, 0.86, 0.62, 0.62), maxf(1.0, tile_px * 0.03), true)
+		else:
+			canvas.draw_polyline(pts, glow_col, maxf(4.0, tile_px * 0.22), true)
+			canvas.draw_polyline(pts, line_col, maxf(2.0, tile_px * 0.08), true)
 
 	for i in range(path_pts.size()):
 		var pd: Dictionary = path_pts[i]
@@ -1326,7 +1631,23 @@ func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin
 		var wy := float(pd.get("y", 0))
 		var center := Vector2((wx + 0.5 - view_origin_world.x) * tile_px, (wy + 0.5 - view_origin_world.y) * tile_px)
 		var kind := int(pd.get("kind", PATH_PREVIEW))
-		if kind == PATH_DESTINATION or i == path_pts.size() - 1:
+		if kind == PATH_AIM_TARGET or (is_aim and i == path_pts.size() - 1):
+			# Modern tactical target-lock crosshair reticle (replaces ugly square boxes!)
+			var r := tile_px * (0.36 + 0.05 * pulse)
+			var lock_col := Color(1.0, 0.30, 0.22, 0.96)
+			var inner_col := Color(1.0, 0.82, 0.34, 0.94)
+			canvas.draw_arc(center, r * 1.12, 0.0, TAU, 28, Color(1.0, 0.28, 0.18, 0.30), 3.5, true)
+			canvas.draw_arc(center, r * 0.86, 0.0, TAU, 28, lock_col, 1.8, true)
+			var t0 := r * 0.52
+			var t1 := r * 1.24
+			canvas.draw_line(center + Vector2(-t1, 0.0), center + Vector2(-t0, 0.0), inner_col, 1.8, true)
+			canvas.draw_line(center + Vector2(t0, 0.0), center + Vector2(t1, 0.0), inner_col, 1.8, true)
+			canvas.draw_line(center + Vector2(0.0, -t1), center + Vector2(0.0, -t0), inner_col, 1.8, true)
+			canvas.draw_line(center + Vector2(0.0, t0), center + Vector2(0.0, t1), inner_col, 1.8, true)
+			canvas.draw_circle(center, maxf(2.0, tile_px * 0.07), inner_col)
+			var box_r := Rect2(center - Vector2(tile_px * 0.46, tile_px * 0.46), Vector2(tile_px * 0.92, tile_px * 0.92))
+			_draw_corner_reticle(canvas, box_r, lock_col, 1.8)
+		elif kind == PATH_DESTINATION or (not is_aim and i == path_pts.size() - 1):
 			var r := tile_px * (0.34 + 0.06 * pulse)
 			var dest_col := Color(1.0, 0.94, 0.42, 0.92) if is_active else Color(0.55, 0.92, 1.0, 0.90)
 			canvas.draw_arc(center, r, 0.0, TAU, 24, Color(dest_col.r, dest_col.g, dest_col.b, 0.28), 3.5, true)
@@ -1338,9 +1659,10 @@ func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin
 			])
 			canvas.draw_colored_polygon(diamond, dest_col)
 		else:
-			var wave := 0.5 + 0.5 * sin(_anim_time * 7.0 - float(i) * 0.7)
-			var br := maxf(2.0, tile_px * (0.08 + 0.04 * wave))
-			canvas.draw_circle(center, br, Color(line_col.r, line_col.g, line_col.b, 0.55 + 0.40 * wave))
+			var wave := 0.5 + 0.5 * sin(_anim_time * (8.5 if is_aim else 7.0) - float(i) * 0.75)
+			var br := maxf(2.0, tile_px * ((0.065 + 0.035 * wave) if is_aim else (0.08 + 0.04 * wave)))
+			var pip_col := Color(1.0, 0.74, 0.34, 0.55 + 0.42 * wave) if is_aim else Color(line_col.r, line_col.g, line_col.b, 0.55 + 0.40 * wave)
+			canvas.draw_circle(center, br, pip_col)
 
 
 func _draw_tile_effect(canvas: Control, kind: int, cp: int, sx: float, sy: float, tpx: float,
@@ -1350,9 +1672,11 @@ func _draw_tile_effect(canvas: Control, kind: int, cp: int, sx: float, sy: float
 
 	match kind:
 		OV_HIT_FLASH:
-			var fcol := Color(bg_col.r, bg_col.g, bg_col.b, 0.42)
-			canvas.draw_rect(rect, fcol)
-			canvas.draw_rect(rect, Color(bg_col.r, bg_col.g, bg_col.b, 0.88), false, 2.0)
+			# Modern soft radial impact ring instead of a harsh ASCII square box
+			var rad := tpx * 0.44
+			if VfxTex.glow_halo != null:
+				canvas.draw_texture_rect(VfxTex.glow_halo, Rect2(center - Vector2(rad * 1.4, rad * 1.4), Vector2(rad * 2.8, rad * 2.8)), false, Color(1.0, 0.34, 0.22, 0.46))
+			canvas.draw_arc(center, rad, 0.0, TAU, 24, Color(1.0, 0.52, 0.30, 0.85), 2.0, true)
 		OV_ZONE:
 			canvas.draw_rect(rect, Color(0.25, 0.88, 0.40, 0.22))
 			canvas.draw_rect(rect, Color(0.40, 0.95, 0.52, 0.65), false, 1.0)
