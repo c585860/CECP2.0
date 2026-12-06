@@ -149,13 +149,13 @@ func ingest_events(events: Array) -> void:
 		total_events_received += 1
 
 		var kind := int(ev.get("kind", 0))
-		if kind != SFX_GUNSHOT:
+		var vol := clampf(float(ev.get("volume", 0.9)), 0.0, 1.5)
+		if kind != SFX_GUNSHOT or vol <= 0.0:
 			continue
 		var subtype := int(ev.get("subtype", 1))
 		var burst_id := int(ev.get("burst_id", 0))
 		var shot_index := int(ev.get("shot_index", 0))
 		var delay_s := float(int(ev.get("delay_ms", 0))) * 0.001
-		var vol := clampf(float(ev.get("volume", 0.9)), 0.05, 1.25)
 		var pan := clampf(float(ev.get("pan", 0.0)), -1.0, 1.0)
 		var flags := int(ev.get("flags", 0))
 		var z_lvl := int(ev.get("z", 0))
@@ -290,8 +290,8 @@ func _fire_voice(item: Dictionary) -> void:
 	var player := _voices[chosen]
 	player.stream = wav
 	var dist_db := -3.5 if distant else 0.0
-	var base_db := linear_to_db(clampf(vol * 0.92, 0.03, 1.25)) + gain_db_offset + dist_db
-	player.volume_db = clampf(base_db, -30.0, 2.5)
+	var base_db := linear_to_db(vol * 0.92) + gain_db_offset + dist_db
+	player.volume_db = clampf(base_db, -80.0, 2.5)
 	# Organic per-shot pitch micro-variation (±3%) prevents robotic phasing during rapid bursts
 	var p_hash := float(((eid * 1664525 + 1013904223) >> 8) & 255) / 255.0
 	player.pitch_scale = (0.97 + p_hash * 0.06) if kind == SFX_GUNSHOT else (0.95 + p_hash * 0.10)

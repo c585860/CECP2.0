@@ -69,6 +69,10 @@ void BridgeState::push_audio_event(uint8_t kind, uint8_t subtype, int x, int y, 
     if (kind != CCB_SFX_GUNSHOT) {
         return;
     }
+    const float gain = sound_effect_gain.load(std::memory_order_relaxed);
+    if (gain <= 0.0f) {
+        return;
+    }
     CcbAudioEvent ev{};
     ev.id = next_audio_id.fetch_add(1, std::memory_order_relaxed);
     ev.burst_id = burst_id;
@@ -77,7 +81,7 @@ void BridgeState::push_audio_event(uint8_t kind, uint8_t subtype, int x, int y, 
     ev.z = z;
     ev.rpm = rpm;
     ev.delay_ms = delay_ms;
-    ev.volume = std::clamp(volume, 0.0f, 1.5f);
+    ev.volume = std::clamp(volume * gain, 0.0f, 1.5f);
     ev.pan = std::clamp(pan, -1.0f, 1.0f);
     ev.radius = radius;
     ev.kind = kind;

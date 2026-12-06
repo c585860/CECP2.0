@@ -8,13 +8,14 @@ namespace ccb_bridge {
 // and discovers all tilesets in gfx/ and user_gfx/ at runtime (zero recompilation).
 void enable_native_tileset_options();
 
-// Reads active tileset selection directly from CCB's options & TILESETS registry.
 struct TilesetConfig {
     bool use_tiles = true;
     std::string name;
     std::string dir;
     std::string json_file = "tile_config.json";
 };
+// Publish on the CCB thread when options change. Renderers read the last published copy.
+void refresh_active_tileset_config();
 TilesetConfig get_active_tileset_config();
 
 // Builds/returns cached "id=looks_like\n" table across all CCB terrains, furniture,

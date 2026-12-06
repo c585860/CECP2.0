@@ -2194,9 +2194,10 @@ void options_manager::add_options_general()
     add_option_group( "general", Group( "soundpacks_opts", to_translation( "Soundpack options" ),
                                         to_translation( "Options regarding soundpack." ) ),
     [&]( const std::string & page_id ) {
+        constexpr copt_hide_t effect_option_hide = COPT_NO_SOUND_HIDE;
         add( "SOUND_ENABLED", page_id, to_translation( "Sound enabled" ),
              to_translation( "If true, music and sound are enabled." ),
-             true, COPT_NO_SOUND_HIDE
+             true, effect_option_hide
            );
 
 
@@ -2221,7 +2222,7 @@ void options_manager::add_options_general()
 
         add( "SOUND_EFFECT_VOLUME", page_id, to_translation( "Sound effect volume" ),
              to_translation( "Adjust the volume of sound effects being played by the game." ),
-             0, 128, 100, COPT_NO_SOUND_HIDE
+             0, 128, 100, effect_option_hide
            );
 
         get_option( "SOUND_EFFECT_VOLUME" ).setPrerequisite( "SOUND_ENABLED" );
@@ -4770,11 +4771,7 @@ std::string options_manager::show( bool ingame, const bool world_options_only, b
             return action;
         }
 
-        const PageItem &curr_item = page_items[iCurrentLine];
-
-        const auto on_select_option = [&]() {
-            cOpt &current_opt = cOPTIONS[curr_item.data];
-
+        const auto on_select_option = [&]( cOpt &current_opt ) {
 #if defined(LOCALIZE)
             if( current_opt.getName() == "USE_LANG" ) {
                 current_opt.setValue( select_language() );
@@ -4953,10 +4950,11 @@ std::string options_manager::show( bool ingame, const bool world_options_only, b
             }
             sfx::play_variant_sound( "menu_move", "default", 100 );
         } else if( action == "RIGHT" || action == "LEFT" || action == "CONFIRM" ) {
+            const PageItem &curr_item = page_items[iCurrentLine];
             switch( curr_item.type ) {
                 case ItemType::Option: {
                     if( is_selectable( iCurrentLine ) ) {
-                        on_select_option();
+                        on_select_option( cOPTIONS[curr_item.data] );
                     }
                     break;
                 }
