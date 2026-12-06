@@ -240,6 +240,7 @@ typedef struct CcbTermWindow {
     int32_t clip_x, clip_y, clip_w, clip_h;
     uint32_t border, blocking;
     uint32_t owner_id, accepts_input;
+    char title[64];
 } CcbTermWindow;
 
 typedef struct CcbTermHeader {
@@ -567,6 +568,11 @@ CCB_API int      ccb_get_tileset_config(
     int *out_use_tiles);
 CCB_API int      ccb_copy_looks_like_table(char *out_buf, int max_bytes);
 
+// Native Soundpack config (synced live with CCB Options -> General -> Soundpack options) & event stream
+CCB_API int      ccb_copy_soundpack_config_json(char *out_buf, int max_bytes);
+CCB_API uint64_t ccb_get_soundpack_event_seq(void);
+CCB_API int      ccb_copy_soundpack_events_json(uint64_t since_seq, char *out_buf, int max_bytes);
+
 // Experimental Godot 3D renderer bridge (driven by CCB's exact multi-Z/visibility/geometry logic!)
 CCB_API void     ccb_set_render3d_mode(int enabled, int same_level_only);
 CCB_API int      ccb_copy_scene3d_snapshot(
@@ -583,6 +589,16 @@ CCB_API int      ccb_copy_scene3d_snapshot(
 #define CCB_INV_ACT_TAKEOFF         5
 #define CCB_INV_ACT_TRANSFER_VEH    6
 #define CCB_INV_ACT_REFRESH         7
+#define CCB_INV_ACT_USE             8
+#define CCB_INV_ACT_EAT             9
+#define CCB_INV_ACT_READ           10
+#define CCB_INV_ACT_RELOAD         11
+#define CCB_INV_ACT_UNLOAD         12
+#define CCB_INV_ACT_THROW          13
+#define CCB_INV_ACT_DISASSEMBLE    14
+#define CCB_INV_ACT_FAVORITE       15
+#define CCB_INV_ACT_PICKUP_AUTO    16
+#define CCB_INV_ACT_INSPECT        17
 
 CCB_API uint64_t ccb_get_hud_inv_generation(void);
 CCB_API int      ccb_copy_hud_inv_json(char *out_buf, int max_bytes);

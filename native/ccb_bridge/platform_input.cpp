@@ -1,10 +1,12 @@
 #include "bridge_state.hpp"
 #include "bridge_window_layers.hpp"
 
+#include "avatar.h"
 #include "cached_options.h"
 #include "cata_imgui.h"
 #include "catacharset.h"
 #include "cursesdef.h"
+#include "game.h"
 #include "input.h"
 #include "input_replay.h"
 #include "ui_manager.h"
@@ -227,7 +229,9 @@ input_event input_manager::get_input_event(const keyboard_mode /*preferred_keybo
             st.force_inv_refresh.store(true, std::memory_order_release);
             ui_manager::redraw();
             st.publish_frame();
-            if (input_timeout == 0) {
+            // Immediately yield back to game::do_turn() when an action starts an activity or consumes moves!
+            const bool need_turn = (g != nullptr && (static_cast<bool>(get_avatar().activity) || get_avatar().get_moves() <= 0));
+            if (input_timeout == 0 || need_turn) {
                 previously_pressed_key = 0;
                 input_event timeout_ev;
                 timeout_ev.type = input_event_t::timeout;

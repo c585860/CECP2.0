@@ -1,7 +1,9 @@
 extends PanelContainer
 
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
+
 const HEIGHT := 26
-const FONT_SIZE := 12
+const FONT_SIZE := VUI.FONT_SIZE_BODY
 
 
 class ActionButton extends Button:
@@ -9,11 +11,21 @@ class ActionButton extends Button:
 	var _shortcut_label: String
 	var _full_caption: String
 	var _show_shortcut := true
+	var _active := false
 
 	func _init(caption: String, shortcut_label: String) -> void:
 		_shortcut_label = shortcut_label
 		set_caption(caption)
 		focus_mode = Control.FOCUS_NONE
+		VUI.style_toolbar_button(self, false)
+
+	func set_active(val: bool) -> void:
+		if _active != val:
+			_active = val
+			VUI.style_toolbar_button(self, _active)
+
+	func refresh_theme() -> void:
+		VUI.style_toolbar_button(self, _active)
 
 	func set_caption(caption: String) -> void:
 		if caption == _caption and not _full_caption.is_empty():
@@ -48,15 +60,18 @@ func _init() -> void:
 	anchor_right = 1.0
 	offset_bottom = HEIGHT
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.04, 0.04, 0.05, 1.0)
-	panel.border_color = Color(0.24, 0.24, 0.28, 1.0)
+	panel.bg_color = Color(0.02, 0.025, 0.035, 1.0)
+	panel.border_color = Color(0.28, 0.31, 0.37, 1.0)
 	panel.border_width_bottom = 1
+	panel.set_corner_radius_all(0)
 	panel.set_content_margin_all(2)
+	panel.content_margin_left = 6
+	panel.content_margin_right = 6
 	panel.content_margin_top = 1
 	panel.content_margin_bottom = 1
 	add_theme_stylebox_override("panel", panel)
 	_row.alignment = BoxContainer.ALIGNMENT_END
-	_row.add_theme_constant_override("separation", 6)
+	_row.add_theme_constant_override("separation", 5)
 	add_child(_row)
 	_row.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 
@@ -78,18 +93,38 @@ func add_action(caption: String, action: Callable, shortcut_label := "") -> Acti
 	return button
 
 
+func add_spacer() -> void:
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row.add_child(sp)
+
+
+func refresh_theme() -> void:
+	var sec := VUI.accent_secondary()
+	var panel := get_theme_stylebox("panel") as StyleBoxFlat
+	if panel != null:
+		var p2 := panel.duplicate() as StyleBoxFlat
+		p2.border_color = Color(sec.r * 0.72, sec.g * 0.72, sec.b * 0.78, 1.0)
+		add_theme_stylebox_override("panel", p2)
+	for child in _row.get_children():
+		if child is ActionButton:
+			(child as ActionButton).refresh_theme()
+
+
 func _fit() -> void:
 	if not is_inside_tree():
 		return
 	var buttons := _row.get_children()
 	var full_width := get_theme_stylebox("panel").get_minimum_size().x
 	var visible_count := 0
-	for button: ActionButton in buttons:
-		if button.visible:
-			full_width += button.full_width()
+	for child in buttons:
+		if child is ActionButton and child.visible:
+			full_width += (child as ActionButton).full_width()
 			visible_count += 1
 	full_width += maxi(0, visible_count - 1) * _row.get_theme_constant("separation")
 	# The panel itself may already be wider than its host due to its minimum size.
 	var fits := full_width <= get_parent_control().size.x
-	for button: ActionButton in buttons:
-		button.show_shortcut(fits)
+	for child in buttons:
+		if child is ActionButton:
+			(child as ActionButton).show_shortcut(fits)

@@ -91,6 +91,34 @@ void BridgeState::push_audio_event(uint8_t kind, uint8_t subtype, int x, int y, 
     }
 }
 
+void BridgeState::push_soundpack_event(uint8_t kind, std::string_view id, std::string_view variant,
+                                       int volume, int angle_deg, int channel,
+                                       int fade_ms, int loops,
+                                       float pitch_min, float pitch_max,
+                                       int8_t indoors, int8_t night,
+                                       std::string_view season) {
+    SoundpackEvent ev{};
+    ev.seq = next_sp_audio_seq.fetch_add(1, std::memory_order_relaxed);
+    ev.kind = kind;
+    ev.channel = channel;
+    ev.volume = std::clamp(volume, 0, 128);
+    ev.angle_deg = angle_deg;
+    ev.fade_ms = std::max(0, fade_ms);
+    ev.loops = loops;
+    ev.pitch_min = std::clamp(pitch_min, 0.25f, 3.0f);
+    ev.pitch_max = std::clamp(pitch_max, ev.pitch_min, 3.0f);
+    ev.indoors = indoors;
+    ev.night = night;
+    ev.id.assign(id.data(), id.size());
+    ev.variant.assign(variant.data(), variant.size());
+    ev.season.assign(season.data(), season.size());
+    std::lock_guard<std::mutex> lk(sp_audio_mtx);
+    sp_audio_ring.push_back(std::move(ev));
+    while (sp_audio_ring.size() > 256) {
+        sp_audio_ring.pop_front();
+    }
+}
+
 bool BridgeState::has_recent_shot_context() const {
     if (active_burst_id == 0) {
         return false;

@@ -306,6 +306,7 @@ add_library(ccb_bridge SHARED
     bridge_window_layers.cpp
     bridge_lifecycle.cpp
     bridge_tileset_options.cpp
+    bridge_soundpack.cpp
     bridge_world_snapshot.cpp
     bridge_render3d.cpp
     bridge_inventory.cpp

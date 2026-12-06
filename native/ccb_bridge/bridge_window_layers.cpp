@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -281,6 +282,21 @@ void capture_window_layers(const BridgeState &st) {
             w.owner_id = w.id;
         }
         w.accepts_input = !(root->Flags & (ImGuiWindowFlags_NoMouseInputs | ImGuiWindowFlags_Tooltip));
+        std::memset(w.title, 0, sizeof(w.title));
+        if (root->Name && root->Name[0] != '\0') {
+            const char *sep = std::strstr(root->Name, "##");
+            size_t len = sep ? static_cast<size_t>(sep - root->Name) : std::strlen(root->Name);
+            if (len >= sizeof(w.title)) {
+                len = sizeof(w.title) - 1;
+                while (len > 0 && (static_cast<unsigned char>(root->Name[len]) & 0xC0u) == 0x80u) {
+                    --len;
+                }
+            }
+            if (len > 0) {
+                std::memcpy(w.title, root->Name, len);
+                w.title[len] = '\0';
+            }
+        }
         layer.imgui = true;
         layer.opaque = w.blocking || !(root->Flags & ImGuiWindowFlags_NoBackground);
         w.border = layer.opaque && (w.w < st.work_cols || w.h < st.work_rows);
@@ -308,20 +324,26 @@ void capture_window_layers(const BridgeState &st) {
         layers.push_back(std::move(layer));
     }
 
-    // Curses adaptors already share a back buffer. Replay their rectangles
-    // only above lower ImTui roots, or when a blocking curses dialog needs
-    // publishing in its own right.
+    // Curses adaptors already share a back buffer. Replay their rectangles when:
+    //  - above lower ImTui roots, OR
+    //  - a blocking curses dialog (ModalScope), OR
+    //  - any active overlay curses panel stacked above the base UI (i > 0, e.g. Shift+V, Zone Manager Y, etc.)!
     int first_window = static_cast<int>(adaptors.size());
     for (const auto &layer : layers) {
         first_window = std::min(first_window, layer.order);
     }
     for (int i = 0; i < static_cast<int>(adaptors.size()); ++i) {
         const auto &a = adaptors[i];
-        if (a.imgui || (i <= first_window && !a.window.blocking)) {
+        const bool is_curses_overlay = (!a.imgui && i > 0 && a.window.w > 0 && a.window.h > 0);
+        if (a.imgui || (!is_curses_overlay && i <= first_window && !a.window.blocking)) {
             continue;
         }
         WindowLayer layer{};
         layer.window = a.window;
+        if (is_curses_overlay && !a.window.blocking) {
+            layer.window.accepts_input = 1;
+            layer.window.border = (a.window.w < st.work_cols || a.window.h < st.work_rows) ? 1 : 0;
+        }
         const auto parent = modal_ids.find(a.parent_query);
         layer.window.owner_id = a.window.blocking || parent == modal_ids.end() ?
                                 a.window.id : parent->second;

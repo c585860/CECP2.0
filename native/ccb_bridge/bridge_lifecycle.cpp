@@ -1,5 +1,6 @@
 #include "bridge_state.hpp"
 #include "bridge_tileset_options.hpp"
+#include "bridge_soundpack.hpp"
 
 #include "cached_options.h"
 #include "cata_allocator.h"
@@ -118,6 +119,7 @@ void worker_main() {
         log_step("options_init");
         get_options().init();
         ccb_bridge::enable_native_tileset_options();
+        ccb_bridge::enable_native_soundpack_options();
         log_step("options_load");
         get_options().load();
         options_manager::update_options_cache();
@@ -621,6 +623,44 @@ CCB_API int ccb_copy_looks_like_table(char *out_buf, int max_bytes) {
     if (out_buf && max_bytes > 0 && total > 0) {
         const int n = std::min(total, max_bytes - 1);
         std::memcpy(out_buf, tbl.data(), static_cast<size_t>(n));
+        out_buf[n] = '\0';
+        return n;
+    }
+    return total;
+}
+
+CCB_API int ccb_copy_soundpack_config_json(char *out_buf, int max_bytes) {
+    auto &st = ccb_bridge::state();
+    if (!st.running.load(std::memory_order_acquire) || st.generation.load(std::memory_order_acquire) == 0) {
+        return 0;
+    }
+    std::string json;
+    ccb_bridge::build_soundpack_config_json(json);
+    const int total = static_cast<int>(json.size());
+    if (out_buf && max_bytes > 0 && total > 0) {
+        const int n = std::min(total, max_bytes - 1);
+        std::memcpy(out_buf, json.data(), static_cast<size_t>(n));
+        out_buf[n] = '\0';
+        return n;
+    }
+    return total;
+}
+
+CCB_API uint64_t ccb_get_soundpack_event_seq(void) {
+    return ccb_bridge::state().next_sp_audio_seq.load(std::memory_order_acquire);
+}
+
+CCB_API int ccb_copy_soundpack_events_json(uint64_t since_seq, char *out_buf, int max_bytes) {
+    auto &st = ccb_bridge::state();
+    if (!st.running.load(std::memory_order_acquire)) {
+        return 0;
+    }
+    std::string json;
+    ccb_bridge::build_soundpack_events_json(since_seq, json);
+    const int total = static_cast<int>(json.size());
+    if (out_buf && max_bytes > 0 && total > 0) {
+        const int n = std::min(total, max_bytes - 1);
+        std::memcpy(out_buf, json.data(), static_cast<size_t>(n));
         out_buf[n] = '\0';
         return n;
     }

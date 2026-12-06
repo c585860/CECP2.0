@@ -7,8 +7,13 @@ extends Control
 # - Direct drag-into-[+] sub-container icon support.
 # - ZERO sound effects (strict user requirement).
 
+signal ccb_command_requested(key_code: int, key_text: String)
+signal reset_hosted_windows_requested()
+signal ui_theme_changed()
+
 const FloatWindow = preload("res://scripts/ccb_native/ccb_float_window.gd")
 const SpatialTray = preload("res://scripts/ccb_native/ccb_spatial_tray.gd")
+const VUI = preload("res://scripts/ccb_vanilla_theme.gd")
 const Tiles = preload("res://scripts/undead_tiles.gd")
 
 const INV_ACT_TRANSFER_POCKET := 1
@@ -18,6 +23,22 @@ const INV_ACT_WEAR            := 4
 const INV_ACT_TAKEOFF         := 5
 const INV_ACT_TRANSFER_VEH    := 6
 const INV_ACT_REFRESH         := 7
+const INV_ACT_USE             := 8
+const INV_ACT_EAT             := 9
+const INV_ACT_READ            := 10
+const INV_ACT_RELOAD          := 11
+const INV_ACT_UNLOAD          := 12
+const INV_ACT_THROW           := 13
+const INV_ACT_DISASSEMBLE     := 14
+const INV_ACT_FAVORITE        := 15
+const INV_ACT_PICKUP_AUTO     := 16
+const INV_ACT_INSPECT         := 17
+
+const SRC_WIELDED := 0
+const SRC_WORN    := 1
+const SRC_POCKET  := 2
+const SRC_GROUND  := 3
+const SRC_VEHICLE := 4
 
 const TASKBAR_H := 24.0
 
@@ -30,7 +51,8 @@ const COL_RED := Color(0.96, 0.28, 0.28, 1.0)
 const COL_TEXT := Color(0.90, 0.92, 0.95, 1.0)
 const COL_DIM := Color(0.55, 0.58, 0.62, 1.0)
 
-var desktop_enabled := false
+var desktop_enabled := true
+var hud_hidden := false
 var _ui_font: Font
 var _engine: RefCounted
 var _user_dir := ""
@@ -90,6 +112,52 @@ var _ground_tabs_hbox: HBoxContainer
 var _ground_tray: SpatialTray
 var _ground_selected_key := "gnd:0,0"
 
+# 9. Native Character Sheet module (char_sheet)
+var _char_tab := "parts" # "parts" | "skills" | "traits" | "effects"
+var _char_tab_btns: Dictionary = {}
+var _char_summary_lbl: Label
+var _char_body_vbox: VBoxContainer
+
+# 10. Native Armor Layers module (armor_layers)
+var _armor_summary_lbl: Label
+var _armor_list_vbox: VBoxContainer
+
+# 11. Unified Window Hub & UI Theme Customizer (window_hub)
+var _hub_module_btns: Dictionary = {}
+var _theme_pri_picker: ColorPickerButton
+var _theme_sec_picker: ColorPickerButton
+
+# 12. Permanent Native Mouse View module (mouse_view — replaces blinking vanilla live_view!)
+var _mv_scroll: ScrollContainer
+var _mv_vbox: VBoxContainer
+var _mv_last_sig := ""
+
+# 13. Independent Draggable Native Item Detail Window (item_detail)
+var _detail_icon_ctrl: Control
+var _detail_name_lbl: Label
+var _detail_meta_lbl: Label
+var _detail_rtl: RichTextLabel
+var _detail_actions_flow: HFlowContainer
+var _detail_item_handle := ""
+var _detail_item_sprite := ""
+var _detail_item_name := ""
+var _last_inspect_seq := 0
+
+# Unified in-viewport right-click context menu (exact cursor pos, live hotkeys, 1-click switch!)
+var _ctx_panel: PanelContainer
+var _ctx_vbox: VBoxContainer
+var _ctx_item: Dictionary = {}
+var _ctx_source := ""
+var _ctx_tray: SpatialTray = null
+var _ctx_entry_idx := -1
+var _ctx_entries: Array[Dictionary] = []
+var _ctx_sel_idx := 0
+var _hovered_item: Dictionary = {}
+var _hovered_tray: SpatialTray = null
+var _selected_item: Dictionary = {}
+var _inv_search_edit: LineEdit
+var _ground_pickup_all_btn: Button
+
 # Dynamic unified multi-pocket container windows: key = "bag:<handle>" -> { win, tray, tabs_hbox, handle, sel_pkt }
 # sel_pkt == -1 means unified ALL-pockets mode; >= 0 means specific pocket index
 var _bag_windows: Dictionary = {}
@@ -122,6 +190,7 @@ var _drag_hover_zone := "" # "" | "wield" | "wear"
 func setup(p_font: Font, p_user_dir: String) -> void:
 	_ui_font = p_font
 	_user_dir = p_user_dir
+	VUI.load_ui_colors(_user_dir)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
@@ -142,6 +211,15 @@ func setup(p_font: Font, p_user_dir: String) -> void:
 	_drag_overlay.draw.connect(_draw_drag_overlay)
 	add_child(_drag_overlay)
 
+	_ctx_panel = PanelContainer.new()
+	_ctx_panel.visible = false
+	_ctx_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ctx_vbox = VBoxContainer.new()
+	_ctx_vbox.add_theme_constant_override("separation", 1)
+	_ctx_panel.add_child(_ctx_vbox)
+	add_child(_ctx_panel)
+	_style_ctx_panel()
+
 	set_process(true)
 
 
@@ -152,11 +230,13 @@ func set_engine(p_engine: RefCounted) -> void:
 func set_user_dir(p_user_dir: String) -> void:
 	if p_user_dir != _user_dir and not p_user_dir.is_empty():
 		_user_dir = p_user_dir
+		VUI.load_ui_colors(_user_dir)
 		_load_layouts()
+		apply_theme_colors()
 
 
 func is_minimap_window_active() -> bool:
-	if not desktop_enabled or not visible:
+	if not desktop_enabled or hud_hidden or not visible:
 		return false
 	var w: FloatWindow = _windows.get("minimap")
 	return w != null and w.visible
@@ -168,24 +248,155 @@ func update_terminal_frame(_term_frame: Dictionary, _cw: int, _ch: int) -> void:
 
 
 func toggle_desktop_mode() -> bool:
-	set_desktop_enabled(not desktop_enabled)
-	return desktop_enabled
+	# Unified Free-Window Desktop is ALWAYS primary (no fallback to legacy fixed sidebar).
+	# F6 toggles clean HUD visibility for unobstructed map view.
+	hud_hidden = not hud_hidden
+	visible = desktop_enabled and not hud_hidden
+	if visible:
+		_refresh_from_engine(true)
+		_sync_taskbar_states()
+	else:
+		_cancel_drag()
+	return not hud_hidden
 
 
 func set_desktop_enabled(en: bool) -> void:
 	desktop_enabled = en
-	visible = desktop_enabled
-	if desktop_enabled:
+	visible = desktop_enabled and not hud_hidden
+	if visible:
 		_refresh_from_engine(true)
 		_sync_taskbar_states()
 	else:
 		_cancel_drag()
 
 
+func toggle_window_by_id(wid: String) -> bool:
+	if not desktop_enabled:
+		desktop_enabled = true
+	if hud_hidden:
+		hud_hidden = false
+		visible = true
+	_refresh_from_engine(true)
+	_toggle_window(wid)
+	var w: FloatWindow = _windows.get(wid)
+	return w != null and w.visible
+
+
+func toggle_minimap_window() -> bool:
+	return toggle_window_by_id("minimap")
+
+
+func is_backpack_organizer_open() -> bool:
+	var weq: FloatWindow = _windows.get("equip")
+	var wgnd: FloatWindow = _windows.get("ground")
+	return (not _bag_windows.is_empty()) or (weq != null and weq.visible) or (wgnd != null and wgnd.visible)
+
+
+func toggle_backpack_organizer() -> bool:
+	if is_backpack_organizer_open() and not hud_hidden:
+		_close_all_bag_windows()
+		var weq: FloatWindow = _windows.get("equip")
+		if weq != null:
+			weq.visible = false
+		var wgnd: FloatWindow = _windows.get("ground")
+		if wgnd != null:
+			wgnd.visible = false
+		_sync_taskbar_states()
+		_save_window_layouts()
+		return false
+	open_backpack_organizer()
+	return true
+
+
+func toggle_ground_window() -> bool:
+	if not desktop_enabled:
+		desktop_enabled = true
+	if hud_hidden:
+		hud_hidden = false
+		visible = true
+	_refresh_from_engine(true)
+	var wgnd: FloatWindow = _windows.get("ground")
+	if wgnd == null:
+		return false
+	if wgnd.visible:
+		wgnd.visible = false
+		_sync_taskbar_states()
+		_save_window_layouts()
+		return false
+	# Auto-select first ground or vehicle tab that contains items if current selection is empty
+	var g_arr: Array = _inv_data.get("ground", [])
+	var v_arr: Array = _inv_data.get("vehicles", [])
+	var cur_has_items := false
+	for raw in g_arr:
+		if raw is Dictionary:
+			var g: Dictionary = raw
+			var k := "gnd:%d,%d" % [int(g.get("dx", 0)), int(g.get("dy", 0))]
+			if k == _ground_selected_key and ((g.get("items", []) as Array).size() > 0):
+				cur_has_items = true
+				break
+	if not cur_has_items:
+		for raw in g_arr:
+			if raw is Dictionary and ((raw as Dictionary).get("items", []) as Array).size() > 0:
+				var g: Dictionary = raw
+				_ground_selected_key = "gnd:%d,%d" % [int(g.get("dx", 0)), int(g.get("dy", 0))]
+				cur_has_items = true
+				break
+	if not cur_has_items:
+		for raw in v_arr:
+			if raw is Dictionary and ((raw as Dictionary).get("items", []) as Array).size() > 0:
+				var v: Dictionary = raw
+				_ground_selected_key = "veh:%d,%d,%d" % [int(v.get("dx", 0)), int(v.get("dy", 0)), int(v.get("part_idx", 0))]
+				break
+	_update_ground_window()
+	_show_window("ground")
+	_save_window_layouts()
+	return true
+
+
+func close_top_transient_window() -> bool:
+	if not desktop_enabled or hud_hidden or not visible:
+		return false
+	# Close open item_detail, spatial bag windows, or transient panel windows
+	var transient_ids := ["item_detail", "window_hub", "char_sheet", "armor_layers", "equip", "ground"]
+	# First check the currently focused window if it's a bag or transient panel
+	if _bag_windows.has(_focused_win_id):
+		var bw: FloatWindow = _bag_windows[_focused_win_id]["win"]
+		_bag_windows.erase(_focused_win_id)
+		bw.queue_free()
+		_sync_taskbar_states()
+		return true
+	if transient_ids.has(_focused_win_id):
+		var fw: FloatWindow = _windows.get(_focused_win_id)
+		if fw != null and fw.visible:
+			fw.visible = false
+			_sync_taskbar_states()
+			_save_window_layouts()
+			return true
+	# Otherwise close top-most open bag window or transient panel in z-order
+	var children := _windows_layer.get_children()
+	for i in range(children.size() - 1, -1, -1):
+		var ch := children[i]
+		if not (ch is FloatWindow) or not ch.visible:
+			continue
+		var fw: FloatWindow = ch
+		if _bag_windows.has(fw.win_id):
+			_bag_windows.erase(fw.win_id)
+			fw.queue_free()
+			_sync_taskbar_states()
+			return true
+		if transient_ids.has(fw.win_id):
+			fw.visible = false
+			_sync_taskbar_states()
+			_save_window_layouts()
+			return true
+	return false
+
+
 func open_backpack_organizer() -> void:
 	if not desktop_enabled:
 		desktop_enabled = true
-		visible = true
+	hud_hidden = false
+	visible = true
 	_refresh_from_engine(true)
 	_show_window("equip")
 	_show_window("ground")
@@ -218,13 +429,14 @@ func open_backpack_organizer() -> void:
 
 
 func sync_visibility_for_modal(terrain_unoccluded: bool) -> void:
-	if not desktop_enabled:
+	if not desktop_enabled or hud_hidden:
 		visible = false
 		return
 	var should_show := terrain_unoccluded
 	if visible != should_show:
 		visible = should_show
 		if not should_show:
+			close_context_menu()
 			_cancel_drag()
 
 
@@ -300,7 +512,10 @@ func _apply_inv_snapshot() -> void:
 	_update_log_window()
 	_update_equip_window()
 	_update_ground_window()
+	_update_char_sheet_window()
+	_update_armor_layers_window()
 	_update_open_bag_windows()
+	_update_item_detail_from_snapshot()
 
 
 func _show_feedback(ok: bool, msg: String) -> void:
@@ -316,8 +531,8 @@ func _show_feedback(ok: bool, msg: String) -> void:
 # ==============================================================================
 
 func _build_core_windows() -> void:
-	# 1. Minimap module
-	var w_map := _create_window("minimap", "小地图", Rect2(8, 8, 176, 196), Vector2(136, 152))
+	# 1. Minimap module (keep nearest-neighbor sharp pixel rendering; allow shrinking down to 84x88!)
+	var w_map := _create_window("minimap", "小地图", Rect2(8, 8, 176, 196), Vector2(84, 88), true, false)
 	_minimap_tex_rect = TextureRect.new()
 	_minimap_tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_minimap_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -390,6 +605,20 @@ func _build_core_windows() -> void:
 	eq_vbox.add_theme_constant_override("separation", 5)
 	w_eq.get_body_host().add_child(eq_vbox)
 
+	var search_row := HBoxContainer.new()
+	search_row.add_theme_constant_override("separation", 4)
+	eq_vbox.add_child(search_row)
+	_inv_search_edit = LineEdit.new()
+	_inv_search_edit.placeholder_text = "搜索背包物品 (/ 或 f 聚焦 · Esc 清除)"
+	_inv_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inv_search_edit.clear_button_enabled = true
+	if _ui_font != null:
+		_inv_search_edit.add_theme_font_override("font", _ui_font)
+	VUI.style_line_edit(_inv_search_edit)
+	_inv_search_edit.add_theme_font_size_override("font_size", 11)
+	_inv_search_edit.text_changed.connect(_on_inv_search_changed)
+	search_row.add_child(_inv_search_edit)
+
 	_wield_drop_panel = _make_ccb_subpanel()
 	_wield_drop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_wield_drop_panel.gui_input.connect(_on_wield_panel_input)
@@ -444,26 +673,740 @@ func _build_core_windows() -> void:
 	g_vbox.add_theme_constant_override("separation", 4)
 	w_gnd.get_body_host().add_child(g_vbox)
 
+	var g_top := HBoxContainer.new()
+	g_top.add_theme_constant_override("separation", 4)
+	g_vbox.add_child(g_top)
+
 	var tab_scroll := ScrollContainer.new()
 	tab_scroll.custom_minimum_size = Vector2(0.0, 24.0)
+	tab_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	g_vbox.add_child(tab_scroll)
+	g_top.add_child(tab_scroll)
 
 	_ground_tabs_hbox = HBoxContainer.new()
 	_ground_tabs_hbox.add_theme_constant_override("separation", 4)
 	tab_scroll.add_child(_ground_tabs_hbox)
+
+	_ground_pickup_all_btn = _make_ccb_btn("全部收入背包", COL_GREEN)
+	_ground_pickup_all_btn.tooltip_text = "将当前页签内的所有物品自动收入穿戴背包中"
+	_ground_pickup_all_btn.pressed.connect(_pickup_all_ground_items)
+	g_top.add_child(_ground_pickup_all_btn)
 
 	_ground_tray = SpatialTray.new()
 	_ground_tray.setup(_ui_font, _bag_layout_store, _pending_drop)
 	_connect_tray_signals(_ground_tray)
 	g_vbox.add_child(_ground_tray)
 
+	# 9. Native Character Sheet module (部位/技能/特质与生化/状态)
+	_build_char_sheet_window()
+
+	# 10. Native Armor Layers module (穿戴分层/累赘/保暖/覆盖)
+	_build_armor_layers_window()
+
+	# 11. Unified Window Hub (全部自由窗口 + 全部托管原版功能窗口统一入口)
+	_build_window_hub()
+
+	# 12. Permanent Native Mouse View module (常驻可拖动/缩放的鼠标悬停方块详情窗)
+	_build_mouse_view_window()
+
+	# 13. Independent Draggable Native Item Detail Window (物品详细属性 + 快捷动作)
+	_build_item_detail_window()
+
 	_apply_saved_or_default_window_states()
 
 
-func _create_window(id: String, title: String, init_rect: Rect2, min_sz: Vector2, closable := true) -> FloatWindow:
+func _build_mouse_view_window() -> void:
+	var w_mv := _create_window("mouse_view", "鼠标视图", Rect2(1014, 468, 258, 168), Vector2(104, 80))
+	_mv_scroll = ScrollContainer.new()
+	_mv_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mv_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	w_mv.get_body_host().add_child(_mv_scroll)
+	_mv_vbox = VBoxContainer.new()
+	_mv_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mv_vbox.add_theme_constant_override("separation", 2)
+	_mv_scroll.add_child(_mv_vbox)
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text = "将鼠标移至地图方块，即可实时显示地形、家具、物品、怪物与光照信息。"
+	_style_label(hint, 11, COL_DIM)
+	_mv_vbox.add_child(hint)
+
+
+func _build_item_detail_window() -> void:
+	var w_det := _create_window("item_detail", "物品详情", Rect2(268, 64, 386, 446), Vector2(210, 190))
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 5)
+	w_det.get_body_host().add_child(root)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	root.add_child(hdr)
+
+	_detail_icon_ctrl = Control.new()
+	_detail_icon_ctrl.custom_minimum_size = Vector2(36.0, 36.0)
+	_detail_icon_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_detail_icon_ctrl.draw.connect(_draw_detail_icon)
+	hdr.add_child(_detail_icon_ctrl)
+
+	var hdr_txt := VBoxContainer.new()
+	hdr_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_txt.add_theme_constant_override("separation", 2)
+	hdr.add_child(hdr_txt)
+
+	_detail_name_lbl = Label.new()
+	_detail_name_lbl.clip_text = true
+	_detail_name_lbl.text = "未选择物品"
+	if _ui_font != null:
+		_detail_name_lbl.add_theme_font_override("font", VUI.interface_font_medium())
+	_detail_name_lbl.add_theme_font_size_override("font_size", 13)
+	_detail_name_lbl.add_theme_color_override("font_color", COL_CYAN)
+	hdr_txt.add_child(_detail_name_lbl)
+
+	_detail_meta_lbl = Label.new()
+	_detail_meta_lbl.clip_text = true
+	_detail_meta_lbl.text = "在物品栏悬停/选中物品后按 e 或右键 → 查看详细属性"
+	_style_label(_detail_meta_lbl, 10, COL_DIM)
+	hdr_txt.add_child(_detail_meta_lbl)
+
+	var info_panel := _make_ccb_subpanel()
+	info_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(info_panel)
+
+	_detail_rtl = RichTextLabel.new()
+	_detail_rtl.bbcode_enabled = true
+	_detail_rtl.scroll_active = true
+	_detail_rtl.selection_enabled = true
+	_detail_rtl.fit_content = false
+	_detail_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if _ui_font != null:
+		_detail_rtl.add_theme_font_override("normal_font", _ui_font)
+		_detail_rtl.add_theme_font_override("bold_font", VUI.interface_font_bold())
+	_detail_rtl.add_theme_font_size_override("normal_font_size", 11)
+	_detail_rtl.add_theme_font_size_override("bold_font_size", 11)
+	_detail_rtl.add_theme_color_override("default_color", COL_TEXT)
+	info_panel.add_child(_detail_rtl)
+
+	_detail_actions_flow = HFlowContainer.new()
+	_detail_actions_flow.add_theme_constant_override("h_separation", 4)
+	_detail_actions_flow.add_theme_constant_override("v_separation", 4)
+	root.add_child(_detail_actions_flow)
+
+
+func _draw_detail_icon() -> void:
+	if _detail_icon_ctrl == null:
+		return
+	var sz := _detail_icon_ctrl.size
+	_detail_icon_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.06, 0.08, 1.0), true)
+	_detail_icon_ctrl.draw_rect(Rect2(0.5, 0.5, sz.x - 1.0, sz.y - 1.0), VUI.accent_secondary(), false, 1.0)
+	if not _detail_item_sprite.is_empty():
+		Tiles.draw_at_subtile(_detail_icon_ctrl, _detail_item_sprite, Vector2(3.0, 3.0), minf(sz.x, sz.y) - 6.0)
+
+
+func _update_item_detail_from_snapshot() -> void:
+	var insp: Dictionary = _inv_data.get("inspected", {})
+	var iseq := int(insp.get("seq", 0))
+	if iseq > _last_inspect_seq:
+		_last_inspect_seq = iseq
+		_detail_item_handle = str(insp.get("h", ""))
+		_detail_item_name = str(insp.get("name", ""))
+		_detail_item_sprite = str(insp.get("sprite", ""))
+		if _detail_rtl != null:
+			_detail_rtl.text = VUI.ccb_markup_to_bbcode(str(insp.get("info", "")))
+			_detail_rtl.scroll_to_line(0)
+		_refresh_item_detail_header_and_actions()
+		_show_window("item_detail")
+		return
+	var w_det: FloatWindow = _windows.get("item_detail")
+	if w_det != null and w_det.visible and not _detail_item_handle.is_empty():
+		_refresh_item_detail_header_and_actions()
+
+
+func _refresh_item_detail_header_and_actions() -> void:
+	if _detail_name_lbl == null or _detail_actions_flow == null:
+		return
+	var live_it := _find_live_container(_detail_item_handle)
+	var is_fav := bool(live_it.get("favorite", false)) if not live_it.is_empty() else false
+	var disp_name := str(live_it.get("name", _detail_item_name)) if not live_it.is_empty() else _detail_item_name
+	_detail_name_lbl.text = ("★ " if is_fav else "") + disp_name
+	_detail_name_lbl.add_theme_color_override("font_color", COL_YELLOW if is_fav else VUI.accent_primary())
+	if not live_it.is_empty():
+		_detail_item_sprite = str(live_it.get("sprite", live_it.get("id", _detail_item_sprite)))
+		var v_l := float(live_it.get("vol_ml", 0)) / 1000.0
+		var w_kg := float(live_it.get("wt_g", 0)) / 1000.0
+		var l_cm := float(live_it.get("len_mm", 0)) / 10.0
+		var sk := int(live_it.get("source_kind", SRC_GROUND))
+		var loc_txt := "手持" if sk == SRC_WIELDED else ("穿戴" if sk == SRC_WORN else ("背包" if sk == SRC_POCKET else ("载具" if sk == SRC_VEHICLE else "地面")))
+		_detail_meta_lbl.text = "位置: %s  |  容积 %.3fL  |  重量 %.3fkg  |  长度 %.0fcm" % [loc_txt, v_l, w_kg, l_cm]
+	else:
+		_detail_meta_lbl.text = "物品已不在当前视野或已消耗"
+	if _detail_icon_ctrl != null:
+		_detail_icon_ctrl.queue_redraw()
+
+	for ch in _detail_actions_flow.get_children():
+		ch.queue_free()
+	if live_it.is_empty():
+		return
+
+	var sk := int(live_it.get("source_kind", SRC_GROUND))
+	var add_btn := func(lbl: String, act: String, col: Color):
+		var b := _make_ccb_btn(lbl, col)
+		var it_cap := live_it
+		b.pressed.connect(func(): _perform_item_action(act, it_cap))
+		_detail_actions_flow.add_child(b)
+
+	if bool(live_it.get("is_container", false)) and (live_it.get("pockets", []) as Array).size() > 0:
+		add_btn.call("打开隔层(Enter)", "open_container", COL_YELLOW)
+	if bool(live_it.get("can_use", false)):
+		add_btn.call("使用(a)", "use", COL_GREEN)
+	if bool(live_it.get("can_eat", false)):
+		add_btn.call("吃喝(E)", "eat", COL_GREEN)
+	if bool(live_it.get("can_read", false)):
+		add_btn.call("阅读(R)", "read", COL_CYAN)
+	if bool(live_it.get("can_reload", false)):
+		add_btn.call("装弹/充电(r)", "reload", COL_CYAN)
+	if bool(live_it.get("can_unload", false)):
+		add_btn.call("卸载(U)", "unload", COL_TEXT)
+	if bool(live_it.get("can_disassemble", false)):
+		add_btn.call("拆解(()", "disassemble", COL_YELLOW)
+	if sk == SRC_GROUND or sk == SRC_VEHICLE:
+		add_btn.call("收入背包(g)", "pickup_auto", COL_GREEN)
+	if sk != SRC_WIELDED:
+		add_btn.call("手持(w)", "wield", COL_TEXT)
+	if sk == SRC_WORN:
+		add_btn.call("脱下(T)", "takeoff", COL_DIM)
+	elif bool(live_it.get("is_armor", false)):
+		add_btn.call("穿戴(W)", "wear", COL_TEXT)
+	add_btn.call("投掷(t)", "throw", COL_TEXT)
+	if sk != SRC_GROUND:
+		add_btn.call("丢弃(d)", "drop", COL_RED)
+	add_btn.call("取消收藏(*)" if is_fav else "收藏(*)", "favorite", COL_YELLOW)
+
+
+func _on_inv_search_changed(q: String) -> void:
+	if _ground_tray != null:
+		_ground_tray.set_filter_query(q)
+	for bkey in _bag_windows:
+		var t: SpatialTray = _bag_windows[bkey]["tray"]
+		if t != null:
+			t.set_filter_query(q)
+	_update_equip_window()
+
+
+func _pickup_all_ground_items() -> void:
+	if _ground_tray == null:
+		return
+	var items := _ground_tray.get_all_items()
+	if items.is_empty():
+		_show_feedback(false, "当前页签没有可拾取的物品")
+		return
+	var n := mini(items.size(), 64)
+	for i in range(n):
+		var h := str(items[i].get("h", ""))
+		if not h.is_empty():
+			_dispatch_inv_action(INV_ACT_PICKUP_AUTO, h, "", -1, 0, 0, -1)
+	_show_feedback(true, "已尝试将 %d 件物品收入背包" % n)
+
+
+func _style_ctx_panel() -> void:
+	if _ctx_panel == null:
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.025, 0.03, 0.04, 0.98)
+	sb.border_color = VUI.accent_primary()
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(0)
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_ctx_panel.add_theme_stylebox_override("panel", sb)
+
+
+func is_context_menu_open() -> bool:
+	return _ctx_panel != null and _ctx_panel.visible
+
+
+func close_context_menu() -> void:
+	if _ctx_panel != null:
+		_ctx_panel.visible = false
+	_ctx_entries.clear()
+	_ctx_item = {}
+	_ctx_tray = null
+	_ctx_entry_idx = -1
+
+
+func _sync_ctx_highlight() -> void:
+	var pri := VUI.accent_primary()
+	var act_bg := VUI.button_hover_bg()
+	for i in range(_ctx_entries.size()):
+		var btn: Button = _ctx_entries[i]["btn"]
+		var is_sel := (i == _ctx_sel_idx)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = act_bg if is_sel else Color(0.0, 0.0, 0.0, 0.0)
+		sb.border_color = pri if is_sel else Color(0.0, 0.0, 0.0, 0.0)
+		sb.set_border_width_all(1 if is_sel else 0)
+		sb.set_corner_radius_all(0)
+		sb.content_margin_left = 7
+		sb.content_margin_right = 8
+		sb.content_margin_top = 3
+		sb.content_margin_bottom = 3
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb)
+		btn.add_theme_stylebox_override("pressed", sb)
+		btn.add_theme_color_override("font_color", Color.WHITE if is_sel else COL_TEXT)
+
+
+func _execute_ctx_action(action: String) -> void:
+	var it := _ctx_item
+	var tray := _ctx_tray
+	var eidx := _ctx_entry_idx
+	close_context_menu()
+	if it.is_empty():
+		return
+	if action == "rotate_90":
+		if tray != null:
+			tray.rotate_entry_in_place(eidx)
+		return
+	_perform_item_action(action, it)
+
+
+func open_item_context_menu(it: Dictionary, source_kind: String, tray: SpatialTray,
+		entry_idx: int, global_pos: Vector2) -> void:
+	if _ctx_panel == null or _ctx_vbox == null or it.is_empty():
+		return
+	_ctx_item = it
+	_ctx_source = source_kind
+	_ctx_tray = tray
+	_ctx_entry_idx = entry_idx
+	_selected_item = it
+	_ctx_entries.clear()
+	_style_ctx_panel()
+
+	for ch in _ctx_vbox.get_children():
+		ch.queue_free()
+
+	# Crisp item title header
+	var hdr := Label.new()
+	var nm_short := str(it.get("name", "物品"))
+	if nm_short.length() > 24:
+		nm_short = nm_short.substr(0, 23) + "…"
+	hdr.text = ("★ " if bool(it.get("favorite", false)) else "") + nm_short
+	_style_label(hdr, 11, VUI.accent_primary())
+	hdr.custom_minimum_size = Vector2(168.0, 0.0)
+	_ctx_vbox.add_child(hdr)
+	_ctx_vbox.add_child(VUI.divider(VUI.accent_secondary()))
+
+	var add_sep := func():
+		_ctx_vbox.add_child(VUI.divider(Color(0.28, 0.32, 0.38, 0.85)))
+
+	var add_entry := func(lbl: String, action: String, hotkey: String):
+		var idx := _ctx_entries.size()
+		var btn := Button.new()
+		btn.text = lbl
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.focus_mode = Control.FOCUS_NONE
+		if _ui_font != null:
+			btn.add_theme_font_override("font", _ui_font)
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.custom_minimum_size = Vector2(168.0, 22.0)
+		btn.mouse_entered.connect(func():
+			_ctx_sel_idx = idx
+			_sync_ctx_highlight())
+		btn.pressed.connect(func():
+			_execute_ctx_action(action))
+		_ctx_vbox.add_child(btn)
+		_ctx_entries.append({
+			"action": action,
+			"label": lbl,
+			"hotkey": hotkey,
+			"btn": btn,
+		})
+
+	add_entry.call("查看详细属性 (e)", "inspect", "e")
+	if bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0:
+		add_entry.call("打开容器隔层 (Enter)", "open_container", "Enter")
+
+	var added_use := false
+	if bool(it.get("can_use", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("使用 / 激活 (a)", "use", "a")
+	if bool(it.get("can_eat", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("食用 / 饮用 (E)", "eat", "E")
+	if bool(it.get("can_read", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("阅读 (R)", "read", "R")
+	if bool(it.get("can_reload", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("装弹 / 充电 (r)", "reload", "r")
+	if bool(it.get("can_unload", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("卸载内容 (U)", "unload", "U")
+	if bool(it.get("can_disassemble", false)):
+		if not added_use: add_sep.call(); added_use = true
+		add_entry.call("拆解 (()", "disassemble", "(")
+
+	add_sep.call()
+	if source_kind == "ground" or source_kind == "vehicle":
+		add_entry.call("收入背包 (g)", "pickup_auto", "g")
+	if source_kind != "wielded":
+		add_entry.call("手持 (w)", "wield", "w")
+	if source_kind == "worn":
+		add_entry.call("脱下 (T)", "takeoff", "T")
+	elif bool(it.get("is_armor", false)):
+		add_entry.call("穿戴 (W)", "wear", "W")
+	add_entry.call("投掷 (t)", "throw", "t")
+	if source_kind != "ground" or (tray != null and (tray.ground_dx != 0 or tray.ground_dy != 0)):
+		add_entry.call("丢弃到脚下 (d)", "drop", "d")
+
+	add_sep.call()
+	var is_fav := bool(it.get("favorite", false))
+	add_entry.call("取消收藏 (*)" if is_fav else "收藏 (*)", "favorite", "*")
+	if tray != null:
+		add_entry.call("旋转 90° (0回合)", "rotate_90", "")
+
+	_ctx_sel_idx = 0
+	_sync_ctx_highlight()
+	_ctx_panel.visible = true
+	_ctx_panel.reset_size()
+	var msz := _ctx_panel.get_combined_minimum_size()
+	msz.x = maxf(msz.x, 182.0)
+	var local_p := global_pos - global_position
+	var max_w := maxf(200.0, size.x)
+	var max_h := maxf(200.0, size.y - TASKBAR_H)
+	var px := local_p.x + 4.0
+	var py := local_p.y + 4.0
+	if px + msz.x > max_w - 4.0:
+		px = local_p.x - msz.x - 4.0
+	if py + msz.y > max_h - 4.0:
+		py = local_p.y - msz.y - 4.0
+	px = clampf(px, 4.0, maxf(4.0, max_w - msz.x - 4.0))
+	py = clampf(py, 4.0, maxf(4.0, max_h - msz.y - 4.0))
+	_ctx_panel.position = Vector2(roundf(px), roundf(py))
+	_ctx_panel.size = msz
+	move_child(_ctx_panel, get_child_count() - 1)
+
+
+func update_mouse_view_lines(lines: Array) -> void:
+	if _mv_vbox == null or lines.is_empty():
+		return
+	var sig := ""
+	for entry in lines:
+		if entry is Dictionary:
+			sig += str((entry as Dictionary).get("text", "")) + "\n"
+	if sig == _mv_last_sig:
+		return
+	_mv_last_sig = sig
+	for ch in _mv_vbox.get_children():
+		ch.queue_free()
+	for entry in lines:
+		if not (entry is Dictionary):
+			continue
+		var d: Dictionary = entry
+		var lbl := Label.new()
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.text = str(d.get("text", ""))
+		var col: Color = d.get("color", COL_TEXT)
+		_style_label(lbl, 11, col)
+		_mv_vbox.add_child(lbl)
+
+
+func _build_char_sheet_window() -> void:
+	var w_cs := _create_window("char_sheet", "角色总览", Rect2(268, 48, 412, 468), Vector2(310, 290))
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 5)
+	w_cs.get_body_host().add_child(root)
+
+	_char_summary_lbl = Label.new()
+	_char_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_char_summary_lbl, 11, COL_CYAN)
+	root.add_child(_char_summary_lbl)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	root.add_child(tabs)
+	var tab_specs := [
+		["parts", "部位与属性"],
+		["skills", "技能"],
+		["traits", "特质/生化"],
+		["effects", "状态效果"],
+	]
+	for ts in tab_specs:
+		var tid: String = ts[0]
+		var tlbl: String = ts[1]
+		var b := _make_ccb_btn(tlbl, COL_TEXT)
+		b.pressed.connect(func():
+			_char_tab = tid
+			_sync_char_tab_buttons()
+			_update_char_sheet_window())
+		tabs.add_child(b)
+		_char_tab_btns[tid] = b
+	_sync_char_tab_buttons()
+
+	var sub := _make_ccb_subpanel()
+	sub.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(sub)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sub.add_child(scroll)
+
+	_char_body_vbox = VBoxContainer.new()
+	_char_body_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_char_body_vbox.add_theme_constant_override("separation", 4)
+	scroll.add_child(_char_body_vbox)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	root.add_child(foot)
+	var b_vanilla := _make_ccb_btn("打开原版角色交互 (@)", COL_CYAN)
+	b_vanilla.pressed.connect(func(): ccb_command_requested.emit(ord("@"), "@"))
+	foot.add_child(b_vanilla)
+	var b_bio := _make_ccb_btn("生化开关 (p)", COL_TEXT)
+	b_bio.pressed.connect(func(): ccb_command_requested.emit(ord("p"), "p"))
+	foot.add_child(b_bio)
+	var b_mut := _make_ccb_btn("变异 ([)", COL_TEXT)
+	b_mut.pressed.connect(func(): ccb_command_requested.emit(ord("["), "["))
+	foot.add_child(b_mut)
+
+
+func _sync_char_tab_buttons() -> void:
+	for tid_v in _char_tab_btns:
+		var tid := str(tid_v)
+		var btn: Button = _char_tab_btns[tid_v]
+		var active: bool = (tid == _char_tab)
+		var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		sb.border_color = COL_CYAN if active else Color(0.30, 0.32, 0.36, 1.0)
+		sb.bg_color = Color(0.06, 0.16, 0.21, 1.0) if active else Color(0.05, 0.06, 0.08, 1.0)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_color_override("font_color", COL_CYAN if active else COL_TEXT)
+
+
+func _build_armor_layers_window() -> void:
+	var w_arm := _create_window("armor_layers", "装备层级与负重", Rect2(320, 72, 420, 420), Vector2(310, 260))
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 5)
+	w_arm.get_body_host().add_child(root)
+
+	_armor_summary_lbl = Label.new()
+	_armor_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_armor_summary_lbl, 11, COL_CYAN)
+	root.add_child(_armor_summary_lbl)
+
+	var sub := _make_ccb_subpanel()
+	sub.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(sub)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sub.add_child(scroll)
+
+	_armor_list_vbox = VBoxContainer.new()
+	_armor_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_armor_list_vbox.add_theme_constant_override("separation", 4)
+	scroll.add_child(_armor_list_vbox)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	root.add_child(foot)
+	var b_sort := _make_ccb_btn("打开原版层级排序 (+)", COL_CYAN)
+	b_sort.pressed.connect(func(): ccb_command_requested.emit(ord("+"), "+"))
+	foot.add_child(b_sort)
+	var b_bag := _make_ccb_btn("整理背包 (i/F5)", COL_GREEN)
+	b_bag.pressed.connect(open_backpack_organizer)
+	foot.add_child(b_bag)
+
+
+func _build_window_hub() -> void:
+	var w_hub := _create_window("window_hub", "窗口中心 · 统一自由窗口与配色", Rect2(270, 44, 560, 490), Vector2(420, 360))
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 6)
+	w_hub.get_body_host().add_child(root)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(scroll)
+
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	scroll.add_child(body)
+
+	var hdr1 := Label.new()
+	hdr1.text = "一、自由桌面模块（可同时多开 / 任意拖动 / 锁定 / 记忆位置）"
+	hdr1.add_theme_font_override("font", VUI.interface_font_medium())
+	hdr1.add_theme_font_size_override("font_size", VUI.FONT_SIZE_BODY)
+	hdr1.add_theme_color_override("font_color", COL_CYAN)
+	body.add_child(hdr1)
+
+	var g1 := GridContainer.new()
+	g1.columns = 4
+	g1.add_theme_constant_override("h_separation", 6)
+	g1.add_theme_constant_override("v_separation", 5)
+	body.add_child(g1)
+
+	var mod_specs := [
+		["minimap", "小地图 (F9)"],
+		["status", "生命与状态"],
+		["attrs", "属性与战斗"],
+		["env", "环境与时间"],
+		["compass", "罗盘与周围"],
+		["mouse_view", "鼠标视图"],
+		["log", "消息日志"],
+		["equip", "装备与容器"],
+		["ground", "周围地面/载具"],
+		["char_sheet", "角色总览"],
+		["armor_layers", "装备层级"],
+	]
+	for ms in mod_specs:
+		var wid: String = ms[0]
+		var wlbl: String = ms[1]
+		var b := _make_ccb_btn(wlbl, COL_TEXT)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func(): _toggle_window(wid))
+		g1.add_child(b)
+		_hub_module_btns[wid] = b
+
+	var b_org := _make_ccb_btn("模式B 自由背包 (i/F5)", COL_GREEN)
+	b_org.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_org.pressed.connect(func():
+		open_backpack_organizer()
+		var wh: FloatWindow = _windows.get("window_hub")
+		if wh != null:
+			wh.visible = false
+			_sync_taskbar_states())
+	g1.add_child(b_org)
+
+	var hdr2 := Label.new()
+	hdr2.text = "二、核心功能窗口（统一自由窗口壳打开，标题栏拖动 / [X] 关闭）"
+	hdr2.add_theme_font_override("font", VUI.interface_font_medium())
+	hdr2.add_theme_font_size_override("font_size", VUI.FONT_SIZE_BODY)
+	hdr2.add_theme_color_override("font_color", COL_YELLOW)
+	body.add_child(hdr2)
+
+	var g2 := GridContainer.new()
+	g2.columns = 4
+	g2.add_theme_constant_override("h_separation", 6)
+	g2.add_theme_constant_override("v_separation", 5)
+	body.add_child(g2)
+
+	var fn_specs := [
+		["制作 (&)", ord("&"), "&"],
+		["建造 (*)", ord("*"), "*"],
+		["附近列表 (V)", ord("V"), "V"],
+		["区域管理 (Y)", ord("Y"), "Y"],
+		["变异 ([)", ord("["), "["],
+		["生化插件 (p)", ord("p"), "p"],
+		["大地图 (m)", ord("m"), "m"],
+		["高级物品栏 (/)", ord("/"), "/"],
+		["原版角色 (@)", ord("@"), "@"],
+		["装备排序 (+)", ord("+"), "+"],
+		["任务日志 (M)", ord("M"), "M"],
+		["士气面板 (v)", ord("v"), "v"],
+		["阵营关系 (#)", ord("#"), "#"],
+		["成就/击杀 ())", ord(")"), ")"],
+		["查看周围 (;)", ord(";"), ";"],
+		["系统/设置 (Esc)", 27, ""],
+	]
+	for fs in fn_specs:
+		var lbl: String = fs[0]
+		var kc: int = fs[1]
+		var kt: String = fs[2]
+		var b := _make_ccb_btn(lbl, COL_TEXT)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			var wh: FloatWindow = _windows.get("window_hub")
+			if wh != null:
+				wh.visible = false
+				_sync_taskbar_states()
+			ccb_command_requested.emit(kc, kt))
+		g2.add_child(b)
+
+	# --- Section 3: Customizable Window UI Primary & Secondary Colors ---
+	var hdr3 := Label.new()
+	hdr3.text = "三、窗口 UI 配色设置（主色调 / 副色调 · 实时生效并自动保存）"
+	hdr3.add_theme_font_override("font", VUI.interface_font_medium())
+	hdr3.add_theme_font_size_override("font_size", VUI.FONT_SIZE_BODY)
+	hdr3.add_theme_color_override("font_color", COL_CYAN)
+	body.add_child(hdr3)
+
+	var picker_row := HBoxContainer.new()
+	picker_row.add_theme_constant_override("separation", 8)
+	body.add_child(picker_row)
+
+	var l_pri := Label.new()
+	l_pri.text = "主色调:"
+	_style_label(l_pri, 11, COL_TEXT)
+	picker_row.add_child(l_pri)
+
+	_theme_pri_picker = ColorPickerButton.new()
+	_theme_pri_picker.edit_alpha = false
+	_theme_pri_picker.color = VUI.accent_primary()
+	_theme_pri_picker.custom_minimum_size = Vector2(56.0, 22.0)
+	_theme_pri_picker.focus_mode = Control.FOCUS_NONE
+	_theme_pri_picker.color_changed.connect(func(c: Color):
+		VUI.set_ui_colors(c, VUI.accent_secondary(), _user_dir)
+		apply_theme_colors())
+	picker_row.add_child(_theme_pri_picker)
+
+	var l_sec := Label.new()
+	l_sec.text = "副色调:"
+	_style_label(l_sec, 11, COL_TEXT)
+	picker_row.add_child(l_sec)
+
+	_theme_sec_picker = ColorPickerButton.new()
+	_theme_sec_picker.edit_alpha = false
+	_theme_sec_picker.color = VUI.accent_secondary()
+	_theme_sec_picker.custom_minimum_size = Vector2(56.0, 22.0)
+	_theme_sec_picker.focus_mode = Control.FOCUS_NONE
+	_theme_sec_picker.color_changed.connect(func(c: Color):
+		VUI.set_ui_colors(VUI.accent_primary(), c, _user_dir)
+		apply_theme_colors())
+	picker_row.add_child(_theme_sec_picker)
+
+	var b_rst_col := _make_ccb_btn("恢复默认配色", COL_DIM)
+	b_rst_col.pressed.connect(func():
+		VUI.reset_ui_colors(_user_dir)
+		apply_theme_colors()
+		_show_feedback(true, "已恢复默认赛博青蓝窗口配色"))
+	picker_row.add_child(b_rst_col)
+
+	var preset_row := HBoxContainer.new()
+	preset_row.add_theme_constant_override("separation", 5)
+	body.add_child(preset_row)
+	for raw_pr in VUI.UI_THEME_PRESETS:
+		var pr: Dictionary = raw_pr
+		var pname: String = str(pr["name"])
+		var pcol: Color = pr["primary"]
+		var scol: Color = pr["secondary"]
+		var pb := _make_ccb_btn(pname, pcol)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.pressed.connect(func():
+			VUI.set_ui_colors(pcol, scol, _user_dir)
+			apply_theme_colors()
+			_show_feedback(true, "已切换窗口主题：%s" % pname))
+		preset_row.add_child(pb)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	root.add_child(foot)
+	var b_rst_desk := _make_ccb_btn("重置桌面模块排版", COL_YELLOW)
+	b_rst_desk.pressed.connect(reset_default_layout)
+	foot.add_child(b_rst_desk)
+	var b_rst_hosted := _make_ccb_btn("重置托管窗口位置", COL_DIM)
+	b_rst_hosted.pressed.connect(func():
+		reset_hosted_windows_requested.emit()
+		_show_feedback(true, "已重置所有托管功能窗口位置"))
+	foot.add_child(b_rst_hosted)
+
+
+func _create_window(id: String, title: String, init_rect: Rect2, min_sz: Vector2, closable := true, proportional := true) -> FloatWindow:
 	var w := FloatWindow.new()
-	w.setup(id, title, _ui_font, init_rect, min_sz, closable, true)
+	w.setup(id, title, _ui_font, init_rect, min_sz, closable, true, proportional)
 	w.focused.connect(_on_window_focused)
 	w.closed.connect(_on_window_closed)
 	w.geometry_changed.connect(_on_window_geometry_changed)
@@ -502,14 +1445,18 @@ func _build_taskbar() -> void:
 	hbox.add_child(tag)
 
 	var specs := [
+		["window_hub", "窗口中心"],
 		["minimap", "小地图"],
 		["status", "生命"],
 		["attrs", "属性"],
 		["env", "环境"],
 		["compass", "罗盘"],
+		["mouse_view", "鼠标"],
 		["log", "日志"],
 		["equip", "装备"],
 		["ground", "地面"],
+		["char_sheet", "角色"],
+		["armor_layers", "层级"],
 	]
 	for sp in specs:
 		var wid: String = sp[0]
@@ -627,6 +1574,10 @@ func _show_window(wid: String) -> void:
 	if w.is_collapsed:
 		w.set_collapsed(false)
 	_on_window_focused(w)
+	if wid == "char_sheet":
+		_update_char_sheet_window()
+	elif wid == "armor_layers":
+		_update_armor_layers_window()
 	_sync_taskbar_states()
 
 
@@ -637,20 +1588,252 @@ func _toggle_window(wid: String) -> void:
 	w.visible = not w.visible
 	if w.visible:
 		_on_window_focused(w)
+		if wid == "char_sheet":
+			_update_char_sheet_window()
+		elif wid == "armor_layers":
+			_update_armor_layers_window()
 	_sync_taskbar_states()
 	_save_window_layouts()
 
 
+func apply_theme_colors() -> void:
+	var pri := VUI.accent_primary()
+	var sec := VUI.accent_secondary()
+	if _theme_pri_picker != null and _theme_pri_picker.color != pri:
+		_theme_pri_picker.color = pri
+	if _theme_sec_picker != null and _theme_sec_picker.color != sec:
+		_theme_sec_picker.color = sec
+	for wid in _windows:
+		(_windows[wid] as FloatWindow).apply_theme_colors()
+	for bkey in _bag_windows:
+		var bw: FloatWindow = _bag_windows[bkey]["win"]
+		bw.apply_theme_colors()
+		var bt: SpatialTray = _bag_windows[bkey]["tray"]
+		if bt != null:
+			bt.apply_theme_colors()
+	if _ground_tray != null:
+		_ground_tray.apply_theme_colors()
+	_style_ctx_panel()
+	if _detail_icon_ctrl != null:
+		_detail_icon_ctrl.queue_redraw()
+	if _taskbar_panel != null:
+		var tsb := _taskbar_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if tsb != null:
+			var tsb2 := tsb.duplicate() as StyleBoxFlat
+			tsb2.border_color = sec
+			_taskbar_panel.add_theme_stylebox_override("panel", tsb2)
+	_sync_taskbar_states()
+	_sync_char_tab_buttons()
+	ui_theme_changed.emit()
+
+
 func _sync_taskbar_states() -> void:
+	var pri := VUI.accent_primary()
+	var sec := VUI.accent_secondary()
+	var act_bg := VUI.button_active_bg()
+	var dim_bd := Color(sec.r * 0.72, sec.g * 0.72, sec.b * 0.78, 1.0)
 	for wid in _taskbar_btns:
 		var btn: Button = _taskbar_btns[wid]
 		var w: FloatWindow = _windows.get(wid)
 		var is_open := (w != null and w.visible)
 		var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-		sb.border_color = COL_CYAN if is_open else Color(0.30, 0.32, 0.36, 1.0)
-		sb.bg_color = Color(0.06, 0.14, 0.18, 1.0) if is_open else Color(0.05, 0.06, 0.08, 1.0)
+		sb.border_color = pri if is_open else dim_bd
+		sb.bg_color = act_bg if is_open else Color(0.05, 0.06, 0.08, 1.0)
 		btn.add_theme_stylebox_override("normal", sb)
-		btn.add_theme_color_override("font_color", COL_CYAN if is_open else COL_DIM)
+		btn.add_theme_color_override("font_color", pri if is_open else COL_DIM)
+	for wid in _hub_module_btns:
+		var btn: Button = _hub_module_btns[wid]
+		var w: FloatWindow = _windows.get(wid)
+		var is_open := (w != null and w.visible)
+		var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		sb.border_color = pri if is_open else dim_bd
+		sb.bg_color = act_bg if is_open else Color(0.05, 0.06, 0.08, 1.0)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_color_override("font_color", pri if is_open else COL_TEXT)
+
+
+func _update_char_sheet_window() -> void:
+	var w: FloatWindow = _windows.get("char_sheet")
+	if w == null or not w.visible or _char_body_vbox == null:
+		return
+	var hud: Dictionary = _inv_data.get("hud", {})
+	if hud.is_empty():
+		return
+	_char_summary_lbl.text = "%s  |  力:%d 敏:%d 智:%d 感:%d  |  速:%d 专:%d 士:%+d 痛:%d  |  能量:%d/%dkJ" % [
+		str(hud.get("name", "幸存者")),
+		int(hud.get("str", 8)), int(hud.get("dex", 8)), int(hud.get("int", 8)), int(hud.get("per", 8)),
+		int(hud.get("speed", 100)), int(hud.get("focus", 100)), int(hud.get("morale", 0)), int(hud.get("pain", 0)),
+		int(hud.get("power_kj", 0)), int(hud.get("max_power_kj", 0)),
+	]
+	for ch in _char_body_vbox.get_children():
+		ch.queue_free()
+
+	if _char_tab == "parts":
+		var parts: Array = hud.get("parts", [])
+		for raw_p in parts:
+			if not (raw_p is Dictionary):
+				continue
+			var p: Dictionary = raw_p
+			var hp := int(p.get("hp", 0))
+			var mx := maxi(1, int(p.get("max", 100)))
+			var enc := int(p.get("encumb", 0))
+			var tc := int(p.get("temp_c", 20))
+			var wet := int(p.get("wet_pct", 0))
+			var ratio := clampf(float(hp) / float(mx), 0.0, 1.0)
+			var col := COL_GREEN if ratio >= 0.7 else (COL_YELLOW if ratio >= 0.35 else COL_RED)
+			var lbl := Label.new()
+			lbl.text = "%s   HP %d/%d   累赘:%d   体温:%d°C%s" % [
+				str(p.get("label", "")), hp, mx, enc, tc, ("   潮湿:%d%%" % wet if wet > 0 else "")
+			]
+			_style_label(lbl, 11, col)
+			_char_body_vbox.add_child(lbl)
+		var info := Label.new()
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.text = "武术流派: %s  |  姿态: %s  |  负重: %.1f/%.1fkg  |  容积: %.2f/%.2fL" % [
+			str(hud.get("style", "无流派")),
+			str(hud.get("move_mode", "步行")),
+			float(hud.get("weight_g", 0)) / 1000.0, float(hud.get("weight_cap_g", 1000)) / 1000.0,
+			float(hud.get("vol_ml", 0)) / 1000.0, float(hud.get("vol_cap_ml", 1000)) / 1000.0,
+		]
+		_style_label(info, 11, COL_TEXT)
+		_char_body_vbox.add_child(info)
+	elif _char_tab == "skills":
+		var skills: Array = hud.get("skills", [])
+		if skills.is_empty():
+			var empty_l := Label.new()
+			empty_l.text = "(暂无技能数据)"
+			_style_label(empty_l, 11, COL_DIM)
+			_char_body_vbox.add_child(empty_l)
+		else:
+			for raw_s in skills:
+				if not (raw_s is Dictionary):
+					continue
+				var s: Dictionary = raw_s
+				var lv := int(s.get("level", 0))
+				var th := int(s.get("theory", 0))
+				var pr := int(s.get("progress", 0))
+				var lbl := Label.new()
+				var th_str := " (理论 %d)" % th if th != lv else ""
+				lbl.text = "%-10s  Lv.%d%s  [%d%%]" % [str(s.get("name", "")), lv, th_str, pr]
+				_style_label(lbl, 11, COL_CYAN if lv > 0 else COL_DIM)
+				_char_body_vbox.add_child(lbl)
+	elif _char_tab == "traits":
+		var traits: Array = hud.get("traits", [])
+		var t_hdr := Label.new()
+		t_hdr.text = "特质与变异 (%d):" % traits.size()
+		_style_label(t_hdr, 11, COL_YELLOW)
+		_char_body_vbox.add_child(t_hdr)
+		if traits.is_empty():
+			var el := Label.new()
+			el.text = "  (无)"
+			_style_label(el, 11, COL_DIM)
+			_char_body_vbox.add_child(el)
+		else:
+			for raw_t in traits:
+				if raw_t is Dictionary:
+					var td: Dictionary = raw_t
+					var lbl := Label.new()
+					lbl.text = "  • %s%s" % [str(td.get("name", "")), " [激活]" if bool(td.get("active", false)) else ""]
+					_style_label(lbl, 11, COL_GREEN if bool(td.get("active", false)) else COL_TEXT)
+					_char_body_vbox.add_child(lbl)
+		var bios: Array = hud.get("bionics", [])
+		var b_hdr := Label.new()
+		b_hdr.text = "已安装生化插件 CBM (%d):" % bios.size()
+		_style_label(b_hdr, 11, COL_CYAN)
+		_char_body_vbox.add_child(b_hdr)
+		if bios.is_empty():
+			var el2 := Label.new()
+			el2.text = "  (无)"
+			_style_label(el2, 11, COL_DIM)
+			_char_body_vbox.add_child(el2)
+		else:
+			for raw_b in bios:
+				if raw_b is Dictionary:
+					var bd: Dictionary = raw_b
+					var lbl := Label.new()
+					lbl.text = "  ⚡ %s%s" % [str(bd.get("name", "")), " [运行中]" if bool(bd.get("active", false)) else ""]
+					_style_label(lbl, 11, COL_CYAN if bool(bd.get("active", false)) else COL_TEXT)
+					_char_body_vbox.add_child(lbl)
+	elif _char_tab == "effects":
+		var effs: Array = hud.get("effects", [])
+		if effs.is_empty():
+			var el := Label.new()
+			el.text = "当前无异常状态效果。"
+			_style_label(el, 11, COL_GREEN)
+			_char_body_vbox.add_child(el)
+		else:
+			for raw_e in effs:
+				if raw_e is Dictionary:
+					var ed: Dictionary = raw_e
+					var lbl := Label.new()
+					lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					var desc := str(ed.get("desc", ""))
+					lbl.text = "• %s%s" % [str(ed.get("name", "")), (" — " + desc if not desc.is_empty() else "")]
+					_style_label(lbl, 11, COL_YELLOW)
+					_char_body_vbox.add_child(lbl)
+
+
+func _update_armor_layers_window() -> void:
+	var w: FloatWindow = _windows.get("armor_layers")
+	if w == null or not w.visible or _armor_list_vbox == null:
+		return
+	var worn_arr: Array = _inv_data.get("worn", [])
+	var hud: Dictionary = _inv_data.get("hud", {})
+	var parts: Array = hud.get("parts", [])
+	var enc_parts: PackedStringArray = []
+	for raw_p in parts:
+		if raw_p is Dictionary:
+			var p: Dictionary = raw_p
+			enc_parts.append("%s:%d" % [str(p.get("label", "")), int(p.get("encumb", 0))])
+	_armor_summary_lbl.text = "已穿戴 %d 件  |  部位累赘: %s" % [worn_arr.size(), " ".join(enc_parts)]
+
+	for ch in _armor_list_vbox.get_children():
+		ch.queue_free()
+
+	if worn_arr.is_empty():
+		var el := Label.new()
+		el.text = "(当前未穿戴任何衣物或装备)"
+		_style_label(el, 11, COL_DIM)
+		_armor_list_vbox.add_child(el)
+		return
+
+	for raw_it in worn_arr:
+		if not (raw_it is Dictionary):
+			continue
+		var it: Dictionary = raw_it
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		_armor_list_vbox.add_child(row)
+
+		var layer_txt := "[%s]" % str(it.get("layer", "常规"))
+		var l_tag := Label.new()
+		l_tag.text = layer_txt
+		l_tag.custom_minimum_size = Vector2(54.0, 0.0)
+		_style_label(l_tag, 10, COL_YELLOW if layer_txt == "[背负]" else (COL_CYAN if layer_txt == "[外层]" else COL_DIM))
+		row.add_child(l_tag)
+
+		var nm := Label.new()
+		nm.text = "%s  累:%d 覆:%d%% 暖:%d" % [
+			str(it.get("name", "")),
+			int(it.get("encumb", 0)),
+			int(it.get("coverage", 0)),
+			int(it.get("warmth", 0)),
+		]
+		nm.clip_text = true
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_label(nm, 11, COL_TEXT)
+		row.add_child(nm)
+
+		var pkts: Array = it.get("pockets", [])
+		if not pkts.is_empty():
+			var b_open := _make_ccb_btn("口袋", COL_CYAN)
+			b_open.pressed.connect(func(): open_container_pocket_window(it, -1))
+			row.add_child(b_open)
+
+		var b_off := _make_ccb_btn("脱下", COL_DIM)
+		var h_str := str(it.get("h", ""))
+		b_off.pressed.connect(func(): _dispatch_inv_action(INV_ACT_TAKEOFF, h_str, "", -1, 0, 0, -1))
+		row.add_child(b_off)
 
 
 # ==============================================================================
@@ -962,11 +2145,33 @@ func _update_equip_window() -> void:
 		_worn_list_vbox.add_child(el)
 		return
 
+	var search_q := _inv_search_edit.text.strip_edges().to_lower() if _inv_search_edit != null else ""
 	for raw in worn_arr:
 		if not (raw is Dictionary):
 			continue
 		var it: Dictionary = raw
+		var nm_str := str(it.get("name", ""))
+		var id_str := str(it.get("id", ""))
+		var matched := search_q.is_empty() or (nm_str.to_lower().find(search_q) >= 0) or (id_str.to_lower().find(search_q) >= 0)
 		var card := _make_ccb_subpanel()
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not matched:
+			card.modulate = Color(1.0, 1.0, 1.0, 0.35)
+		var it_cap := it
+		card.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton:
+				var mb: InputEventMouseButton = ev
+				if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+					_selected_item = it_cap
+					if mb.double_click:
+						if (it_cap.get("pockets", []) as Array).size() > 0:
+							open_container_pocket_window(it_cap, -1)
+						else:
+							_perform_item_action("inspect", it_cap)
+						card.accept_event()
+				elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+					open_item_context_menu(it_cap, "worn", null, -1, mb.global_position)
+					card.accept_event())
 		_worn_list_vbox.add_child(card)
 
 		var cv := VBoxContainer.new()
@@ -986,7 +2191,8 @@ func _update_equip_window() -> void:
 		row.add_child(icon)
 
 		var nm := Label.new()
-		nm.text = str(it.get("name", ""))
+		var fav_prefix := "★ " if bool(it.get("favorite", false)) else ""
+		nm.text = fav_prefix + nm_str
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		var pkts: Array = it.get("pockets", [])
@@ -1040,11 +2246,18 @@ func _on_wield_panel_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			if mb.double_click and bool(_wield_item_data.get("is_container", false)) and (_wield_item_data.get("pockets", []) as Array).size() > 0:
-				open_container_pocket_window(_wield_item_data, -1)
+			_selected_item = _wield_item_data
+			if mb.double_click:
+				if bool(_wield_item_data.get("is_container", false)) and (_wield_item_data.get("pockets", []) as Array).size() > 0:
+					open_container_pocket_window(_wield_item_data, -1)
+				else:
+					_perform_item_action("inspect", _wield_item_data)
 				_wield_drop_panel.accept_event()
 				return
 			_begin_drag(null, "wielded", _wield_item_data, Vector2(28.0, 20.0), 0, Vector2(56.0, 42.0))
+			_wield_drop_panel.accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			open_item_context_menu(_wield_item_data, "wielded", null, -1, mb.global_position)
 			_wield_drop_panel.accept_event()
 
 
@@ -1162,6 +2375,8 @@ func open_container_pocket_window(item_dict: Dictionary, pkt_idx := -1) -> void:
 
 	var tray := SpatialTray.new()
 	tray.setup(_ui_font, _bag_layout_store, _pending_drop)
+	if _inv_search_edit != null and not _inv_search_edit.text.is_empty():
+		tray.set_filter_query(_inv_search_edit.text)
 	_connect_tray_signals(tray)
 	body_vbox.add_child(tray)
 
@@ -1326,22 +2541,266 @@ func _connect_tray_signals(tray: SpatialTray) -> void:
 	tray.open_container_requested.connect(func(item: Dictionary):
 		open_container_pocket_window(item, -1))
 	tray.item_context_action.connect(_on_tray_context_action)
+	tray.context_menu_requested.connect(func(item: Dictionary, entry_idx: int, src_tray: SpatialTray, gpos: Vector2):
+		open_item_context_menu(item, src_tray.tray_kind, src_tray, entry_idx, gpos))
+	tray.item_selected.connect(func(item: Dictionary, src_tray: SpatialTray):
+		_selected_item = item
+		var sel_h := str(item.get("h", ""))
+		for t in _all_active_trays():
+			if t != src_tray:
+				t.set_selected_handle("")
+		src_tray.set_selected_handle(sel_h))
+	tray.item_hovered.connect(func(item: Dictionary, src_tray: SpatialTray):
+		if item.is_empty():
+			if _hovered_tray == src_tray:
+				_hovered_item = {}
+				_hovered_tray = null
+		else:
+			_hovered_item = item
+			_hovered_tray = src_tray)
 	tray.layout_dirty.connect(func():
 		_bag_save_dirty = true
 		_bag_save_timer = 0.35)
 
 
 func _on_tray_context_action(action: String, item: Dictionary, _tray: SpatialTray) -> void:
+	_perform_item_action(action, item)
+
+
+func _perform_item_action(action: String, item: Dictionary) -> void:
 	var h := str(item.get("h", ""))
 	if h.is_empty():
 		return
 	match action:
+		"open_container":
+			open_container_pocket_window(item, -1)
+		"inspect":
+			_dispatch_inv_action(INV_ACT_INSPECT, h, "", -1, 0, 0, -1)
+		"use":
+			_dispatch_inv_action(INV_ACT_USE, h, "", -1, 0, 0, -1)
+		"eat":
+			_dispatch_inv_action(INV_ACT_EAT, h, "", -1, 0, 0, -1)
+		"read":
+			_dispatch_inv_action(INV_ACT_READ, h, "", -1, 0, 0, -1)
+		"reload":
+			_dispatch_inv_action(INV_ACT_RELOAD, h, "", -1, 0, 0, -1)
+		"unload":
+			_dispatch_inv_action(INV_ACT_UNLOAD, h, "", -1, 0, 0, -1)
+		"disassemble":
+			_dispatch_inv_action(INV_ACT_DISASSEMBLE, h, "", -1, 0, 0, -1)
+		"pickup_auto":
+			_dispatch_inv_action(INV_ACT_PICKUP_AUTO, h, "", -1, 0, 0, -1)
 		"wield":
 			_dispatch_inv_action(INV_ACT_WIELD, h, "", -1, 0, 0, -1)
 		"wear":
 			_dispatch_inv_action(INV_ACT_WEAR, h, "", -1, 0, 0, -1)
+		"takeoff":
+			_dispatch_inv_action(INV_ACT_TAKEOFF, h, "", -1, 0, 0, -1)
+		"throw":
+			_dispatch_inv_action(INV_ACT_THROW, h, "", -1, 0, 0, -1)
 		"drop":
 			_dispatch_inv_action(INV_ACT_DROP_GROUND, h, "", -1, 0, 0, -1)
+		"favorite":
+			_dispatch_inv_action(INV_ACT_FAVORITE, h, "", -1, 0, 0, -1)
+
+
+func is_text_input_focused() -> bool:
+	if _inv_search_edit == null or not is_inside_tree():
+		return false
+	return get_viewport().gui_get_focus_owner() == _inv_search_edit
+
+
+func _is_inventory_window_id(wid: String) -> bool:
+	return wid == "equip" or wid == "ground" or wid == "item_detail" or _bag_windows.has(wid)
+
+
+func _is_point_over_inventory_window(gpos: Vector2) -> bool:
+	for child in _windows_layer.get_children():
+		if child is FloatWindow and child.visible:
+			var fw: FloatWindow = child
+			if _is_inventory_window_id(fw.win_id) and fw.get_global_rect().has_point(gpos):
+				return true
+	return false
+
+
+func _is_pointer_over_inventory_window() -> bool:
+	return _is_point_over_inventory_window(get_global_mouse_position())
+
+
+func get_active_inventory_item() -> Dictionary:
+	if not _hovered_item.is_empty():
+		var live_h := _find_live_container(str(_hovered_item.get("h", "")))
+		if not live_h.is_empty():
+			return live_h
+	if _focused_win_id == "item_detail" and not _detail_item_handle.is_empty():
+		var live_d := _find_live_container(_detail_item_handle)
+		if not live_d.is_empty():
+			return live_d
+	if _bag_windows.has(_focused_win_id):
+		var bt: SpatialTray = _bag_windows[_focused_win_id]["tray"]
+		if bt != null:
+			var it := bt.get_active_item()
+			if not it.is_empty():
+				return it
+	elif _focused_win_id == "ground" and _ground_tray != null:
+		var git := _ground_tray.get_active_item()
+		if not git.is_empty():
+			return git
+	if not _selected_item.is_empty():
+		var live_s := _find_live_container(str(_selected_item.get("h", "")))
+		if not live_s.is_empty():
+			return live_s
+	return {}
+
+
+func _cycle_inventory_window_focus() -> bool:
+	var inv_wins: Array[FloatWindow] = []
+	for wid in ["equip", "ground", "item_detail"]:
+		var w: FloatWindow = _windows.get(wid)
+		if w != null and w.visible:
+			inv_wins.append(w)
+	for bkey in _bag_windows:
+		var bw: FloatWindow = _bag_windows[bkey]["win"]
+		if bw != null and bw.visible:
+			inv_wins.append(bw)
+	if inv_wins.size() <= 1:
+		return false
+	var cur_idx := -1
+	for i in range(inv_wins.size()):
+		if inv_wins[i].win_id == _focused_win_id:
+			cur_idx = i
+			break
+	var next_w := inv_wins[(cur_idx + 1) % inv_wins.size()]
+	_on_window_focused(next_w)
+	return true
+
+
+func handle_inventory_hotkey(kev: InputEventKey) -> bool:
+	if not desktop_enabled or hud_hidden or not visible:
+		return false
+	if is_text_input_focused():
+		if kev.keycode == KEY_ESCAPE:
+			if not _inv_search_edit.text.is_empty():
+				_inv_search_edit.text = ""
+				_on_inv_search_changed("")
+			_inv_search_edit.release_focus()
+			return true
+		if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+			_inv_search_edit.release_focus()
+			return true
+		return false
+
+	# Only capture inventory shortcuts when an inventory window is focused or hovered!
+	var inv_focused := _is_inventory_window_id(_focused_win_id) and (
+		(_windows.has(_focused_win_id) and (_windows[_focused_win_id] as FloatWindow).visible) or _bag_windows.has(_focused_win_id))
+	var inv_hovered := _is_pointer_over_inventory_window()
+	if not inv_focused and not inv_hovered:
+		return false
+
+	if kev.keycode == KEY_TAB:
+		return _cycle_inventory_window_focus()
+
+	var ch := char(kev.unicode) if kev.unicode > 0 else ""
+	if ch.is_empty() and kev.keycode >= KEY_A and kev.keycode <= KEY_Z:
+		var base := ord("A") if kev.shift_pressed else ord("a")
+		ch = char(base + (kev.keycode - KEY_A))
+	elif ch.is_empty():
+		if kev.shift_pressed and kev.keycode == KEY_8:
+			ch = "*"
+		elif kev.shift_pressed and kev.keycode == KEY_9:
+			ch = "("
+		elif not kev.shift_pressed and kev.keycode == KEY_SLASH:
+			ch = "/"
+
+	if ch == "/" or ch == "f":
+		_show_window("equip")
+		if _inv_search_edit != null:
+			_inv_search_edit.grab_focus()
+			_inv_search_edit.select_all()
+		return true
+
+	var it := get_active_inventory_item()
+	if it.is_empty():
+		return false
+
+	if kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER:
+		if bool(it.get("is_container", false)) and (it.get("pockets", []) as Array).size() > 0:
+			_perform_item_action("open_container", it)
+		else:
+			_perform_item_action("inspect", it)
+		return true
+
+	match ch:
+		"e":
+			_perform_item_action("inspect", it)
+			return true
+		"a":
+			if bool(it.get("can_use", false)):
+				_perform_item_action("use", it)
+			else:
+				_show_feedback(false, "该物品无法直接使用")
+			return true
+		"E":
+			if bool(it.get("can_eat", false)):
+				_perform_item_action("eat", it)
+			else:
+				_show_feedback(false, "该物品不可食用/饮用")
+			return true
+		"R":
+			if bool(it.get("can_read", false)):
+				_perform_item_action("read", it)
+			else:
+				_show_feedback(false, "该物品无法阅读")
+			return true
+		"r":
+			if bool(it.get("can_reload", false)):
+				_perform_item_action("reload", it)
+			else:
+				_show_feedback(false, "该物品无法装弹/充电")
+			return true
+		"U":
+			if bool(it.get("can_unload", false)):
+				_perform_item_action("unload", it)
+			else:
+				_show_feedback(false, "该物品无可卸载内容")
+			return true
+		"w":
+			_perform_item_action("wield", it)
+			return true
+		"W":
+			if bool(it.get("is_armor", false)):
+				_perform_item_action("wear", it)
+			else:
+				_show_feedback(false, "该物品无法穿戴")
+			return true
+		"T":
+			if int(it.get("source_kind", -1)) == SRC_WORN:
+				_perform_item_action("takeoff", it)
+			else:
+				_show_feedback(false, "该物品未处于穿戴状态")
+			return true
+		"d":
+			_perform_item_action("drop", it)
+			return true
+		"t":
+			_perform_item_action("throw", it)
+			return true
+		"(":
+			if bool(it.get("can_disassemble", false)):
+				_perform_item_action("disassemble", it)
+			else:
+				_show_feedback(false, "该物品无法拆解")
+			return true
+		"*":
+			_perform_item_action("favorite", it)
+			return true
+		"g":
+			var sk := int(it.get("source_kind", -1))
+			if sk == SRC_GROUND or sk == SRC_VEHICLE:
+				_perform_item_action("pickup_auto", it)
+				return true
+			return false
+	return false
 
 
 # ==============================================================================
@@ -1350,6 +2809,7 @@ func _on_tray_context_action(action: String, item: Dictionary, _tray: SpatialTra
 
 func _begin_drag(src_tray: SpatialTray, src_kind: String, item: Dictionary,
 		grab_offset: Vector2, rot_steps: int, item_px_size: Vector2) -> void:
+	close_context_menu()
 	_drag_active = true
 	_drag_source_tray = src_tray
 	_drag_source_kind = src_kind
@@ -1535,6 +2995,12 @@ func has_pointer_capture(viewport_pos: Vector2) -> bool:
 		return false
 	if _drag_active:
 		return true
+	if _theme_pri_picker != null and _theme_pri_picker.get_popup() != null and _theme_pri_picker.get_popup().visible:
+		return true
+	if _theme_sec_picker != null and _theme_sec_picker.get_popup() != null and _theme_sec_picker.get_popup().visible:
+		return true
+	if _ctx_panel != null and _ctx_panel.visible and _ctx_panel.get_global_rect().has_point(viewport_pos):
+		return true
 	if _taskbar_panel != null and _taskbar_panel.visible and _taskbar_panel.get_global_rect().has_point(viewport_pos):
 		return true
 	for child in _windows_layer.get_children():
@@ -1547,6 +3013,56 @@ func has_pointer_capture(viewport_pos: Vector2) -> bool:
 func handle_host_input(event: InputEvent) -> bool:
 	if not desktop_enabled or not visible:
 		return false
+
+	# 1. In-viewport Right-Click Context Menu: supports live hotkeys + instant 1-click switch to another item!
+	if _ctx_panel != null and _ctx_panel.visible:
+		if event is InputEventKey:
+			var kev: InputEventKey = event
+			if not kev.pressed:
+				return false
+			if kev.keycode == KEY_ESCAPE:
+				close_context_menu()
+				return true
+			if kev.keycode == KEY_UP and not _ctx_entries.is_empty():
+				_ctx_sel_idx = (_ctx_sel_idx - 1 + _ctx_entries.size()) % _ctx_entries.size()
+				_sync_ctx_highlight()
+				return true
+			if kev.keycode == KEY_DOWN and not _ctx_entries.is_empty():
+				_ctx_sel_idx = (_ctx_sel_idx + 1) % _ctx_entries.size()
+				_sync_ctx_highlight()
+				return true
+			if (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER) and _ctx_sel_idx >= 0 and _ctx_sel_idx < _ctx_entries.size():
+				_execute_ctx_action(str(_ctx_entries[_ctx_sel_idx]["action"]))
+				return true
+			var ch := char(kev.unicode) if kev.unicode > 0 else ""
+			if ch.is_empty() and kev.keycode >= KEY_A and kev.keycode <= KEY_Z:
+				var base := ord("A") if kev.shift_pressed else ord("a")
+				ch = char(base + (kev.keycode - KEY_A))
+			elif ch.is_empty():
+				if kev.shift_pressed and kev.keycode == KEY_8:
+					ch = "*"
+				elif kev.shift_pressed and kev.keycode == KEY_9:
+					ch = "("
+			if not ch.is_empty():
+				for entry in _ctx_entries:
+					if str(entry["hotkey"]) == ch:
+						_execute_ctx_action(str(entry["action"]))
+						return true
+				# Key not available on this item: close cleanly or ignore without leaking to map
+				close_context_menu()
+				return true
+		elif event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event
+			if mb.pressed:
+				var gpos := mb.position
+				if _ctx_panel.get_global_rect().has_point(gpos):
+					return false # Let the clicked button inside the menu fire normally
+				close_context_menu()
+				# Right-click over an inventory window passes straight through so the newly clicked item's menu opens immediately!
+				if mb.button_index == MOUSE_BUTTON_RIGHT and _is_point_over_inventory_window(gpos):
+					return false
+				return true
+
 	if not _drag_active:
 		return false
 
@@ -1639,11 +3155,16 @@ func _default_layout_dict() -> Dictionary:
 		"minimap": {"x": 8.0, "y": 8.0, "w": 176.0, "h": 196.0, "open": true, "collapsed": false, "locked": false},
 		"status":  {"x": 8.0, "y": 212.0, "w": 248.0, "h": 246.0, "open": true, "collapsed": false, "locked": false},
 		"log":     {"x": 8.0, "y": maxf(466.0, vh - 172.0), "w": 360.0, "h": 164.0, "open": true, "collapsed": false, "locked": false},
-		"attrs":   {"x": right_x, "y": 8.0, "w": right_w, "h": 156.0, "open": true, "collapsed": false, "locked": false},
-		"env":     {"x": right_x, "y": 172.0, "w": right_w, "h": 134.0, "open": true, "collapsed": false, "locked": false},
-		"compass": {"x": right_x, "y": 314.0, "w": right_w, "h": 146.0, "open": true, "collapsed": false, "locked": false},
-		"equip":   {"x": maxf(268.0, right_x - 296.0), "y": 8.0, "w": 288.0, "h": 348.0, "open": false, "collapsed": false, "locked": false},
-		"ground":  {"x": maxf(268.0, right_x - 338.0), "y": maxf(364.0, vh - 278.0), "w": 330.0, "h": 270.0, "open": false, "collapsed": false, "locked": false},
+		"attrs":        {"x": right_x, "y": 8.0, "w": right_w, "h": 152.0, "open": true, "collapsed": false, "locked": false},
+		"env":          {"x": right_x, "y": 166.0, "w": right_w, "h": 128.0, "open": true, "collapsed": false, "locked": false},
+		"compass":      {"x": right_x, "y": 300.0, "w": right_w, "h": 134.0, "open": true, "collapsed": false, "locked": false},
+		"mouse_view":   {"x": right_x, "y": 440.0, "w": right_w, "h": maxf(160.0, vh - 446.0), "open": true, "collapsed": false, "locked": false},
+		"equip":        {"x": maxf(268.0, right_x - 296.0), "y": 8.0, "w": 288.0, "h": 348.0, "open": false, "collapsed": false, "locked": false},
+		"ground":       {"x": maxf(268.0, right_x - 338.0), "y": maxf(364.0, vh - 278.0), "w": 330.0, "h": 270.0, "open": false, "collapsed": false, "locked": false},
+		"item_detail":  {"x": 268.0, "y": 64.0, "w": 386.0, "h": 446.0, "open": false, "collapsed": false, "locked": false},
+		"char_sheet":   {"x": 268.0, "y": 48.0, "w": 412.0, "h": 468.0, "open": false, "collapsed": false, "locked": false},
+		"armor_layers": {"x": 456.0, "y": 96.0, "w": 420.0, "h": 420.0, "open": false, "collapsed": false, "locked": false},
+		"window_hub":   {"x": clampf((vw - 560.0) * 0.5, 40.0, maxf(40.0, vw - 560.0)), "y": 44.0, "w": 560.0, "h": 490.0, "open": false, "collapsed": false, "locked": false},
 	}
 
 

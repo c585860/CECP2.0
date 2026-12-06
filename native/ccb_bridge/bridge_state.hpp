@@ -153,6 +153,27 @@ struct BridgeState {
     std::atomic<uint64_t> next_audio_id{1};
     std::atomic<uint64_t> next_burst_id{1};
 
+    // Native Soundpack event ring buffer (100% CCB soundset.json / musicset.json playback via Godot)
+    struct SoundpackEvent {
+        uint64_t seq = 0;
+        uint8_t kind = 0; // 0=oneshot, 1=ambient_start, 2=ambient_stop, 3=activity_start, 4=activity_stop, 5=stop_all
+        int channel = -1;
+        int volume = 100;
+        int angle_deg = 0;
+        int fade_ms = 0;
+        int loops = 0;
+        float pitch_min = 1.0f;
+        float pitch_max = 1.0f;
+        int8_t indoors = -1;
+        int8_t night = -1;
+        std::string id;
+        std::string variant;
+        std::string season;
+    };
+    std::mutex sp_audio_mtx;
+    std::deque<SoundpackEvent> sp_audio_ring;
+    std::atomic<uint64_t> next_sp_audio_seq{1};
+
     // Active burst synchronization context (set on CCB worker thread in generate_gun_sound, read in play_vfx / do_projectile_hit)
     uint64_t active_burst_id = 0;
     uint16_t active_shot_delay_ms = 0;
@@ -179,6 +200,11 @@ struct BridgeState {
     uint64_t inv_feedback_seq = 0;
     bool inv_feedback_ok = true;
     std::string inv_feedback_msg;
+    uint64_t inv_inspect_seq = 0;
+    std::string inv_inspect_handle;
+    std::string inv_inspect_name;
+    std::string inv_inspect_sprite;
+    std::string inv_inspect_info;
 
     // Worker-thread change detection signatures (skip full 2D/3D world recapture during menu/sidebar-only updates!)
     uint64_t last_world_sig = 0;
@@ -204,6 +230,12 @@ struct BridgeState {
                           float volume, float pan, float radius,
                           uint64_t burst_id = 0, uint16_t rpm = 0, uint16_t delay_ms = 0,
                           uint8_t shot_index = 0, uint8_t flags = 0);
+    void push_soundpack_event(uint8_t kind, std::string_view id, std::string_view variant,
+                              int volume, int angle_deg = 0, int channel = -1,
+                              int fade_ms = 0, int loops = 0,
+                              float pitch_min = 1.0f, float pitch_max = 1.0f,
+                              int8_t indoors = -1, int8_t night = -1,
+                              std::string_view season = {});
     bool has_recent_shot_context() const;
     void init_default_palette();
     uint32_t palette_rgba(int color_idx) const;

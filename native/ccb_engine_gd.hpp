@@ -56,6 +56,10 @@ public:
     godot::Dictionary get_tileset_config() const;
     godot::Dictionary get_looks_like_map() const;
 
+    godot::String get_soundpack_config_json() const;
+    int64_t get_soundpack_event_seq() const;
+    godot::String poll_soundpack_events_json(int64_t since_seq) const;
+
     int64_t get_hud_inv_generation() const;
     godot::String poll_hud_inv_json();
     void send_inv_action(int action_kind, const godot::String &item_handle_str,
