@@ -1,0 +1,418 @@
+[
+  {
+    "//": "=== 随机军车车队防线（3 辆完好军车摆成楔形阵地 + 沙袋路障 + 4 名武装士兵 NPC 守路口，靠近警告、越线直接射杀！） ===",
+    "type": "mapgen",
+    "update_mapgen_id": "mx_roadblock_mil",
+    "object": {
+      "rows": [
+        "                        ",
+        "                        ",
+        "   bbbbbb      bbbbbb   ",
+        "                        ",
+        "                        ",
+        "         ssssss         ",
+        "        s  cc  s        ",
+        "        s      s        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "         ssssss         ",
+        "        s  cc  s        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "   bbbbbb      bbbbbb   ",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "furniture": {
+        "s": "f_sandbag_half",
+        "b": "f_barricade_road",
+        "c": "f_crate_c"
+      },
+      "place_vehicles": [
+        { "vehicle": "humvee", "x": 4, "y": 8, "fuel": 75, "status": 0, "rotation": 270 },
+        { "vehicle": "military_cargo_truck", "x": 15, "y": 9, "fuel": 75, "status": 0, "rotation": 0 },
+        { "vehicle": "armored_car", "x": 19, "y": 16, "fuel": 75, "status": 0, "rotation": 90 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_convoy_soldier", "x": 9, "y": 7 },
+        { "class": "npc_crossed_convoy_soldier", "x": 14, "y": 7 },
+        { "class": "npc_crossed_checkpoint_officer", "x": 11, "y": 14 },
+        { "class": "npc_crossed_convoy_soldier", "x": 13, "y": 16 }
+      ],
+      "place_monster": [
+        { "monster": "mon_crossed_guard_mg", "x": 11, "y": 6 },
+        { "monster": "mon_crossed_guard_rifle", "x": 14, "y": 14 }
+      ],
+      "place_items": [
+        { "item": "cop_gear", "x": 11, "y": 6, "chance": 90 },
+        { "item": "hospital_lab", "x": 12, "y": 6, "chance": 90 },
+        { "item": "shelter", "x": 11, "y": 16, "chance": 90 }
+      ],
+      "flags": [ "ALLOW_TERRAIN_UNDER_OTHER_DATA" ]
+    }
+  },
+  {
+    "//": "=== 城市高频街口军警车队路障（2 辆完好军车/警车 + 沙袋掩体 + 3 名真实武装士兵 NPC 警戒！） ===",
+    "type": "mapgen",
+    "update_mapgen_id": "mx_roadblock",
+    "object": {
+      "rows": [
+        "                        ",
+        "                        ",
+        "     bbbbb    bbbbb     ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "         ssssss         ",
+        "        s      s        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "        s      s        ",
+        "         ssssss         ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "     bbbbb    bbbbb     ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "furniture": {
+        "s": "f_sandbag_half",
+        "b": "f_barricade_road"
+      },
+      "place_vehicles": [
+        { "vehicle": "policesuv", "x": 7, "y": 10, "fuel": 70, "status": 0, "rotation": 0 },
+        { "vehicle": "humvee", "x": 16, "y": 12, "fuel": 75, "status": 0, "rotation": 180 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_convoy_soldier", "x": 10, "y": 7 },
+        { "class": "npc_crossed_checkpoint_officer", "x": 13, "y": 7 },
+        { "class": "npc_crossed_convoy_soldier", "x": 11, "y": 14 }
+      ],
+      "place_monster": [
+        { "monster": "mon_crossed_swat", "x": 12, "y": 14 },
+        { "monster": "mon_crossed_cop_patrol", "x": 9, "y": 14 }
+      ],
+      "place_items": [
+        { "item": "cop_gear", "x": 11, "y": 8, "chance": 85 },
+        { "item": "hospital_lab", "x": 12, "y": 8, "chance": 75 }
+      ],
+      "flags": [ "ALLOW_TERRAIN_UNDER_OTHER_DATA" ]
+    }
+  },
+  {
+    "//": "=== 武装接管的超市防线（高权重加入城市超市池：门前横停车队 + 沙袋掩体 + 3 名持枪守卫 NPC 警告驱离、越线射杀！） ===",
+    "type": "mapgen",
+    "om_terrain": [ "s_grocery", "s_grocery_1" ],
+    "weight": 220,
+    "object": {
+      "fill_ter": "t_linoleum_white",
+      "rows": [
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "---bbbbbb------bbbbbb---",
+        "-------ssssssssss-------",
+        "###GG##+########+##GG###",
+        "#..cc..............cc..#",
+        "#..cc..rrrr..rrrr..cc..#",
+        "#......rrrr..rrrr......#",
+        "#......................#",
+        "#..rrrr..rrrr..rrrr....#",
+        "#..rrrr..rrrr..rrrr....#",
+        "#......................#",
+        "#..rrrr..rrrr..rrrr....#",
+        "#..rrrr..rrrr..rrrr....#",
+        "#########++++###########",
+        "#..cc....cccc....cc....#",
+        "#..cc............cc....#",
+        "#......................#",
+        "#..cccc........cccc....#",
+        "########################",
+        "                        ",
+        "                        "
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        "b": "t_pavement",
+        "s": "t_pavement",
+        " ": "t_sidewalk",
+        ".": "t_linoleum_white",
+        "r": "t_linoleum_white",
+        "c": "t_linoleum_white",
+        "#": "t_brick_wall",
+        "G": "t_window_boarded",
+        "+": "t_door_c"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "b": "f_barricade_road",
+        "r": "f_rack",
+        "c": "f_crate_c"
+      },
+      "place_vehicles": [
+        { "vehicle": "policesuv", "x": 6, "y": 1, "fuel": 70, "status": 0, "rotation": 0 },
+        { "vehicle": "suv", "x": 17, "y": 2, "fuel": 70, "status": 0, "rotation": 180 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_store_guard", "x": 9, "y": 4 },
+        { "class": "npc_crossed_store_guard", "x": 14, "y": 4 },
+        { "class": "npc_crossed_convoy_soldier", "x": 11, "y": 7 }
+      ],
+      "place_monster": [
+        { "monster": "mon_crossed_militia", "x": 6, "y": 7 },
+        { "monster": "mon_crossed_militia", "x": 17, "y": 7 }
+      ],
+      "items": {
+        "r": { "item": "shelter", "chance": 85, "repeat": [ 1, 3 ] },
+        "c": { "item": "hospital_lab", "chance": 80, "repeat": [ 1, 2 ] }
+      }
+    }
+  },
+  {
+    "//": "=== 血十字真实载具突击车队（原版完好皮卡 + SUV + 真实血十字 NPC 车组：会上车发车飙车突击、车载开火、下车两翼包抄！） ===",
+    "type": "mapgen",
+    "update_mapgen_id": "mx_bandits_block",
+    "object": {
+      "rows": [
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "place_vehicles": [
+        { "vehicle": "pickup", "x": 8, "y": 8, "fuel": 80, "status": 0, "rotation": 0 },
+        { "vehicle": "suv", "x": 16, "y": 15, "fuel": 80, "status": 0, "rotation": 180 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_raider_driver", "x": 8, "y": 11 },
+        { "class": "npc_crossed_raider_gunner", "x": 6, "y": 11 },
+        { "class": "npc_crossed_raider_leader", "x": 16, "y": 12 },
+        { "class": "npc_crossed_raider_driver", "x": 18, "y": 12 }
+      ],
+      "flags": [ "ALLOW_TERRAIN_UNDER_OTHER_DATA" ]
+    }
+  },
+  {
+    "//": "=== 国民警卫队真实军车机动巡逻分队（完好悍马军车 + 沙袋掩体 + 真实指挥官/士兵 NPC，可驾车机动或依托车体展开扇形防线！） ===",
+    "type": "mapgen",
+    "update_mapgen_id": "mx_military",
+    "object": {
+      "rows": [
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "         ssssss         ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "furniture": {
+        "s": "f_sandbag_half"
+      },
+      "place_vehicles": [
+        { "vehicle": "humvee", "x": 11, "y": 12, "fuel": 80, "status": 0, "rotation": 0 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_checkpoint_officer", "x": 11, "y": 8 },
+        { "class": "npc_crossed_convoy_soldier", "x": 9, "y": 8 },
+        { "class": "npc_crossed_convoy_soldier", "x": 13, "y": 8 }
+      ],
+      "flags": [ "ALLOW_TERRAIN_UNDER_OTHER_DATA" ]
+    }
+  },
+  {
+    "//": "=== 人类领袖封锁城据点（陆军上校陈铁军驻守：围墙+防化检疫大门+两辆完好军警车+军需交易处+4名守军固定站位！） ===",
+    "type": "mapgen",
+    "om_terrain": [ "police", "police_1" ],
+    "weight": 200,
+    "object": {
+      "fill_ter": "t_concrete",
+      "rows": [
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "--bbb--s---++---s--bbb--",
+        "###GG####..++..####GG###",
+        "#..cc..............cc..#",
+        "#..cc..ss......ss..cc..#",
+        "#......................#",
+        "#..rrrr..........rrrr..#",
+        "#..rrrr..........rrrr..#",
+        "#......................#",
+        "#..cc..............cc..#",
+        "#########..++..#########",
+        "#......................#",
+        "#..rrrr....cc....rrrr..#",
+        "#......................#",
+        "#..cc..............cc..#",
+        "#......................#",
+        "########################",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        "b": "t_pavement",
+        "s": "t_pavement",
+        " ": "t_sidewalk",
+        ".": "t_concrete",
+        "r": "t_concrete",
+        "c": "t_concrete",
+        "#": "t_brick_wall",
+        "G": "t_window_boarded",
+        "+": "t_door_c"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "b": "f_barricade_road",
+        "r": "f_rack",
+        "c": "f_crate_c"
+      },
+      "place_vehicles": [
+        { "vehicle": "humvee", "x": 5, "y": 1, "fuel": 80, "status": 0, "rotation": 0 },
+        { "vehicle": "policesuv", "x": 18, "y": 2, "fuel": 80, "status": 0, "rotation": 180 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_leader_colonel", "x": 11, "y": 11 },
+        { "class": "npc_crossed_quartermaster", "x": 11, "y": 17 },
+        { "class": "npc_crossed_convoy_soldier", "x": 9, "y": 7 },
+        { "class": "npc_crossed_convoy_soldier", "x": 14, "y": 7 },
+        { "class": "npc_crossed_checkpoint_officer", "x": 11, "y": 9 },
+        { "class": "npc_crossed_convoy_soldier", "x": 6, "y": 10 }
+      ],
+      "place_monster": [
+        { "monster": "mon_crossed_guard_mg", "x": 4, "y": 5 },
+        { "monster": "mon_crossed_guard_sniper", "x": 19, "y": 5 }
+      ],
+      "items": {
+        "r": { "item": "cop_gear", "chance": 90, "repeat": [ 1, 3 ] },
+        "c": { "item": "hospital_lab", "chance": 85, "repeat": [ 1, 2 ] }
+      }
+    }
+  },
+  {
+    "//": "=== 超级血十字统帅战争巢城（统帅「灰烬」坐镇：外围路障陷阱+完好皮卡/SUV突击车队+重火力军火库，斩首统帅即刻瓦解！） ===",
+    "type": "mapgen",
+    "om_terrain": [ "warehouse", "s_hardware", "s_hardware_1" ],
+    "weight": 180,
+    "object": {
+      "fill_ter": "t_concrete",
+      "rows": [
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "------------------------",
+        "---bbbbb--------bbbbb---",
+        "-------b--------b-------",
+        "####GG###..++..###GG####",
+        "#..cc..............cc..#",
+        "#......................#",
+        "#..rrrr..........rrrr..#",
+        "#..rrrr....cc....rrrr..#",
+        "#......................#",
+        "#..cc..............cc..#",
+        "#......................#",
+        "#..rrrr..........rrrr..#",
+        "#..rrrr..........rrrr..#",
+        "#......................#",
+        "#..cc....cccccc....cc..#",
+        "#......................#",
+        "########################",
+        "                        ",
+        "                        ",
+        "                        ",
+        "                        "
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        "b": "t_pavement",
+        " ": "t_sidewalk",
+        ".": "t_concrete",
+        "r": "t_concrete",
+        "c": "t_concrete",
+        "#": "t_brick_wall",
+        "G": "t_window_boarded",
+        "+": "t_door_c"
+      },
+      "furniture": {
+        "b": "f_barricade_road",
+        "r": "f_rack",
+        "c": "f_crate_c"
+      },
+      "place_vehicles": [
+        { "vehicle": "pickup", "x": 6, "y": 1, "fuel": 80, "status": 0, "rotation": 0 },
+        { "vehicle": "suv", "x": 17, "y": 2, "fuel": 80, "status": 0, "rotation": 180 }
+      ],
+      "place_npcs": [
+        { "class": "npc_crossed_warlord_smokey", "x": 11, "y": 13 },
+        { "class": "npc_crossed_raider_driver", "x": 6, "y": 5 },
+        { "class": "npc_crossed_raider_gunner", "x": 10, "y": 8 },
+        { "class": "npc_crossed_raider_gunner", "x": 13, "y": 8 },
+        { "class": "npc_crossed_raider_driver", "x": 17, "y": 5 }
+      ],
+      "place_monster": [
+        { "monster": "mon_crossed_grenadier", "x": 8, "y": 11 },
+        { "monster": "mon_crossed_heavy_mg", "x": 15, "y": 11 }
+      ],
+      "items": {
+        "r": { "item": "cop_gear", "chance": 90, "repeat": [ 1, 3 ] },
+        "c": { "item": "shelter", "chance": 85, "repeat": [ 1, 3 ] }
+      }
+    }
+  }
+]

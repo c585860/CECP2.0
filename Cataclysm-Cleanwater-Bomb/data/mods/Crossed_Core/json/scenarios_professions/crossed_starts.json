@@ -1,0 +1,229 @@
+[
+  {
+    "type": "profession",
+    "id": "crossed_prof_civilian",
+    "name": "突发日市民",
+    "description": "突发日爆发时你正在街头奔逃，只来得及顺手抓起护目镜、一次性口罩、防雨披风与一台应急自检终端。",
+    "points": 0,
+    "items": {
+      "both": [
+        "jeans",
+        "tshirt",
+        "jacket_light",
+        "socks",
+        "boots",
+        "backpack",
+        "glasses_safety",
+        "mask_dust",
+        "poncho",
+        "gloves_medical",
+        "crowbar",
+        "crossed_field_terminal",
+        "crossed_visor_cloth",
+        "crossed_decon_kit"
+      ],
+      "male": [ "boxer_shorts" ],
+      "female": [ "briefs" ]
+    }
+  },
+  {
+    "type": "profession",
+    "id": "crossed_prof_paramedic",
+    "name": "急诊防化医护",
+    "description": "你在急诊室亲眼目睹了零号病人发狂。熟练的急救技能、防溅面屏与全套洗消试纸是你活过第一周的筹码。",
+    "points": 2,
+    "skills": [
+      { "level": 4, "name": "firstaid" },
+      { "level": 2, "name": "dodge" }
+    ],
+    "items": {
+      "both": [
+        "jeans",
+        "tshirt",
+        "coat_rain",
+        "socks",
+        "boots_rubber",
+        "backpack",
+        "crossed_face_shield",
+        "mask_dust",
+        "gloves_rubber",
+        "bandages",
+        "disinfectant",
+        "crossed_field_terminal",
+        "crossed_decon_kit",
+        "crossed_decon_kit",
+        "crossed_visor_cloth",
+        "crossed_test_strip"
+      ],
+      "male": [ "boxer_shorts" ],
+      "female": [ "briefs" ]
+    }
+  },
+  {
+    "type": "profession",
+    "id": "crossed_prof_riot_cop",
+    "name": "防暴隔离警员",
+    "description": "负责维持检疫隔离线的防暴警员。配备防暴隔离长叉、浓缩辣椒喷雾、频率扫描仪与警用防暴护具。",
+    "points": 4,
+    "skills": [
+      { "level": 3, "name": "melee" },
+      { "level": 3, "name": "stabbing" },
+      { "level": 2, "name": "pistol" }
+    ],
+    "items": {
+      "both": [
+        "jeans",
+        "tshirt",
+        "armor_riot",
+        "helmet_riot",
+        "gloves_rubber",
+        "socks",
+        "boots_rubber",
+        "backpack",
+        "crossed_riot_fork",
+        "crossed_pepper_spray",
+        "crossed_radio_scanner",
+        "crossed_field_terminal",
+        "crossed_visor_cloth",
+        "crossed_decon_kit"
+      ],
+      "male": [ "boxer_shorts" ],
+      "female": [ "briefs" ]
+    }
+  },
+  {
+    "type": "profession",
+    "id": "crossed_prof_cdc_tech",
+    "name": "CDC 生物安全技师",
+    "description": "身穿三级生物防化服与全面罩防毒面具的疾控外勤。几乎免疫正面溅血，但必须时刻警惕防化服带来的剧烈热应激。",
+    "points": 4,
+    "skills": [
+      { "level": 3, "name": "firstaid" },
+      { "level": 3, "name": "chemistry" }
+    ],
+    "items": {
+      "both": [
+        "tshirt",
+        "jeans",
+        "socks",
+        "boots_rubber",
+        "crossed_cdc_hazmat",
+        "crossed_respirator_pro",
+        "gloves_rubber",
+        "backpack",
+        "crossed_field_terminal",
+        "crossed_decon_kit",
+        "crossed_decon_kit",
+        "crossed_visor_cloth",
+        "crossed_test_strip",
+        "crossed_radio_scanner"
+      ],
+      "male": [ "boxer_shorts" ],
+      "female": [ "briefs" ]
+    }
+  },
+  {
+    "type": "profession",
+    "id": "crossed_prof_scout",
+    "name": "无线电侦察幸存者",
+    "description": "擅长利用频率扫描仪窃听血十字战术指令、用定时声波诱饵调虎离山并避开假求救陷阱的独行侠。",
+    "points": 3,
+    "skills": [
+      { "level": 3, "name": "electronics" },
+      { "level": 2, "name": "survival" },
+      { "level": 2, "name": "dodge" }
+    ],
+    "items": {
+      "both": [
+        "jeans",
+        "tshirt",
+        "coat_rain",
+        "socks",
+        "boots",
+        "backpack",
+        "goggles_swim",
+        "mask_dust",
+        "gloves_rubber",
+        "flashlight",
+        "crossed_radio_scanner",
+        "crossed_sonic_decoy",
+        "crossed_sonic_decoy",
+        "crossed_field_terminal",
+        "crossed_visor_cloth",
+        "crossed_decon_kit"
+      ],
+      "male": [ "boxer_shorts" ],
+      "female": [ "briefs" ]
+    }
+  },
+  {
+    "type": "scenario",
+    "id": "crossed_day0_shelter",
+    "name": "突发日第一天 · 应急避难所",
+    "points": 0,
+    "description": "突发日第 1 天清晨 08:00！街头绝大部分仍是惊慌失措的普通市民、抢购路人与执勤警员，但少数面部暴起血十字疹的疯人已经在人群中疯狂扑咬传染——趁着全城陷入混乱，抓紧搜刮防化护具、武器与生存物资！",
+    "start_of_cataclysm": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "start_of_game": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "allowed_locs": [ "sloc_shelter_safe", "sloc_shelter_vandal" ],
+    "start_name": "应急避难所",
+    "professions": [
+      "crossed_prof_civilian",
+      "crossed_prof_paramedic",
+      "crossed_prof_riot_cop",
+      "crossed_prof_cdc_tech",
+      "crossed_prof_scout"
+    ],
+    "flags": [ "CITY_START" ]
+  },
+  {
+    "type": "scenario",
+    "id": "crossed_day0_home",
+    "name": "突发日第一天 · 封门民宅",
+    "points": 0,
+    "description": "突发日第 1 天清晨 08:00，窗外满街都是尖叫逃散的邻居与警笛声，极少数血十字疯人正追着人群把整条街一个个传染失控。趁混乱还没彻底失控，立刻出门抢占物资或加固门窗！",
+    "start_of_cataclysm": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "start_of_game": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "allowed_locs": [ "sloc_house", "sloc_house_boarded" ],
+    "start_name": "封门民宅",
+    "professions": [
+      "crossed_prof_civilian",
+      "crossed_prof_paramedic",
+      "crossed_prof_scout"
+    ],
+    "flags": [ "CITY_START" ]
+  },
+  {
+    "type": "scenario",
+    "id": "crossed_day0_clinic",
+    "name": "突发日第一天 · 混乱药房",
+    "points": 1,
+    "description": "突发日第 1 天清晨 08:00，你冲进挤满抢购顾客的街角药房！外头已经传来惨叫与枪声——趁着没人顾得上收银台，抓起护目镜、漂白剂、洗消物资和药品就跑！",
+    "start_of_cataclysm": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "start_of_game": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "allowed_locs": [ "sloc_pharm", "sloc_grocery_store" ],
+    "start_name": "街角药房",
+    "professions": [
+      "crossed_prof_paramedic",
+      "crossed_prof_cdc_tech",
+      "crossed_prof_civilian"
+    ],
+    "flags": [ "CITY_START" ]
+  },
+  {
+    "type": "scenario",
+    "id": "crossed_day0_hardware",
+    "name": "突发日第一天 · 五金防线",
+    "points": 1,
+    "description": "突发日第 1 天清晨 08:00，五金店里满是钢管、透明面屏、胶带与橡胶手套——趁街道还没完全沦陷，顺走工具立刻武装自己！",
+    "start_of_cataclysm": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "start_of_game": { "hour": 8, "day": 1, "season": "spring", "year": 1 },
+    "allowed_locs": [ "sloc_hardware", "sloc_garage" ],
+    "start_name": "五金商店",
+    "professions": [
+      "crossed_prof_civilian",
+      "crossed_prof_riot_cop",
+      "crossed_prof_scout"
+    ],
+    "flags": [ "CITY_START" ]
+  }
+]

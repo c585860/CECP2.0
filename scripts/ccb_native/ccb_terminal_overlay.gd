@@ -630,6 +630,28 @@ func _rebuild_hosted_chrome() -> void:
 				is_overmap_screen = true
 				break
 
+	# Detect full-screen multi-pane Trade screen (npctrade.cpp draws full-screen split columns
+	# alongside a center header/status window; wrapping only a sub-window in floating chrome
+	# creates a conflicting red frame right across the middle of both trade columns!).
+	if not has_terrain and not is_overmap_screen and cols >= 40 and rows >= 10 and cells.size() >= cols * rows * CELL_STRIDE:
+		var top_scan := ""
+		var scan_rows := mini(rows, 12)
+		for sy in range(scan_rows):
+			var rbase := sy * cols * CELL_STRIDE
+			for sx in range(cols):
+				var off := rbase + sx * CELL_STRIDE
+				if (cells.decode_u8(off + 13) & FLAG_CONT) != 0:
+					continue
+				var cp := cells.decode_u32(off)
+				if cp >= 32:
+					top_scan += char(cp)
+			top_scan += "\n"
+		var top_low := top_scan.to_lower()
+		if ("自动平衡交易" in top_scan) or ("autobalance" in top_low) or (("交易" in top_scan) and ("单位价格" in top_scan or "price" in top_low or "bulk volume" in top_low or "总重量" in top_scan or "total weight" in top_low)):
+			_drag_mode = ""
+			_drag_root_id = 0
+			return
+
 	for rid: int in order_roots:
 		var w: Dictionary = primary_by_root[rid]
 		var rect_i: Rect2i = w.get("rect", Rect2i())

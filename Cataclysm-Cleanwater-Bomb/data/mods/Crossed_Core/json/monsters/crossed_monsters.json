@@ -1,0 +1,2711 @@
+[
+  {
+    "//": "==================== 高智商现代战争血十字梯队（13 阶） ====================",
+    "id": "mon_crossed_frantic",
+    "type": "MONSTER",
+    "name": {
+      "str": "初发血十字狂乱者"
+    },
+    "description": "鼻梁与额头浮现暗红十字皮疹的狂化活人，仍保留完整的人类奔跑、推门、翻窗与投掷能力。他们正疯狂扑向街头惊慌逃散的人群，试图把整座城市拉入地狱。",
+    "default_faction": "crossed",
+    "looks_like": "mon_feral_human_pipe",
+    "categories": [
+      "CROSSED"
+    ],
+    "bodytype": "human",
+    "species": [
+      "CROSSED",
+      "HUMAN"
+    ],
+    "volume": "62500 ml",
+    "weight": "78000 g",
+    "hp": 84,
+    "speed": 106,
+    "move_skills": {
+      "climb": 8
+    },
+    "material": [
+      "flesh"
+    ],
+    "symbol": "@",
+    "color": "light_red",
+    "aggression": 85,
+    "morale": 100,
+    "melee_skill": 4,
+    "melee_dice": 1,
+    "melee_dice_sides": 8,
+    "melee_damage": [
+      {
+        "damage_type": "bash",
+        "amount": 5
+      }
+    ],
+    "dodge": 2,
+    "weakpoint_sets": [
+      "wps_humanoid_body",
+      "wps_vital_organs",
+      "wps_eyes"
+    ],
+    "families": [
+      "prof_gross_anatomy",
+      "prof_intro_biology",
+      "prof_physiology"
+    ],
+    "harvest": "human",
+    "dissect": "dissect_human_sample_single",
+    "vision_day": 46,
+    "vision_night": 5,
+    "path_settings": {
+      "max_dist": 55,
+      "allow_open_doors": true,
+      "avoid_traps": true,
+      "avoid_sharp": true
+    },
+    "death_drops": "feral_humans_death_drops_pipe",
+    "anger_triggers": [
+      "FRIEND_DIED",
+      "FRIEND_ATTACKED",
+      "HURT",
+      "PLAYER_CLOSE",
+      "PLAYER_WEAK"
+    ],
+    "flags": [
+      "SEES",
+      "HEARS",
+      "SMELLS",
+      "WARM",
+      "BASHES",
+      "GROUP_BASH",
+      "HUMAN",
+      "CAN_OPEN_DOORS",
+      "PATH_AVOID_DANGER",
+      "WIELDED_WEAPON",
+      "EATS"
+    ]
+  },
+  {
+    "id": "mon_crossed_runner",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字疾行追猎者"
+    },
+    "description": "身手矫健、速度极快的血十字感染者，专门负责高速包抄逃散市民、翻越路障并近身传染。",
+    "copy-from": "mon_crossed_frantic",
+    "looks_like": "mon_feral_human_crowbar",
+    "hp": 78,
+    "speed": 122,
+    "color": "red",
+    "melee_skill": 4,
+    "dodge": 3,
+    "vision_day": 48,
+    "death_drops": "feral_humans_death_drops_crowbar",
+    "extend": {
+      "flags": [
+        "PRIORITIZE_TARGETS"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_blade",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字涂血刃杀手"
+    },
+    "description": "刻意将暗红感染血液涂满消防斧与短刀刃口的二阶血十字，哪怕只是擦伤表皮也足以构成致命生物防化危机。",
+    "copy-from": "mon_crossed_frantic",
+    "looks_like": "mon_feral_human_axe",
+    "hp": 98,
+    "speed": 108,
+    "color": "red_white",
+    "melee_skill": 5,
+    "melee_dice": 2,
+    "melee_dice_sides": 6,
+    "melee_damage": [
+      {
+        "damage_type": "cut",
+        "amount": 8
+      }
+    ],
+    "dodge": 3,
+    "armor": {
+      "bash": 4,
+      "cut": 6,
+      "bullet": 4
+    },
+    "death_drops": "feral_humans_death_drops_axe",
+    "extend": {
+      "flags": [
+        "PRIORITIZE_TARGETS"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_trapper",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字布雷陷阱手"
+    },
+    "description": "眼神冷静的血十字战术猎手，擅长绕去后门与载具旁埋设铁蒺藜和捕兽夹，并随身携带手枪点射落单目标。",
+    "copy-from": "mon_crossed_frantic",
+    "looks_like": "mon_feral_sapien_spear",
+    "hp": 94,
+    "speed": 105,
+    "color": "brown",
+    "melee_skill": 4,
+    "dodge": 3,
+    "vision_day": 50,
+    "armor": {
+      "bash": 6,
+      "cut": 8,
+      "bullet": 6
+    },
+    "starting_ammo": {
+      "9mm": 20
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 4,
+        "move_cost": 140,
+        "gun_type": "glock_19",
+        "ammo_type": "9mm",
+        "fake_skills": [
+          [
+            "gun",
+            4
+          ],
+          [
+            "pistol",
+            4
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            2,
+            16,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 70,
+        "targeting_sound": "「陷阱已经埋好了，出来领死吧！」",
+        "targeting_volume": 20,
+        "no_ammo_sound": "咔哒——血十字手枪空仓挂机！"
+      }
+    ],
+    "death_drops": "feral_sapien_death_drops_spear",
+    "extend": {
+      "flags": [
+        "PRIORITIZE_TARGETS",
+        "DROPS_AMMO"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_gunman",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字持枪暴徒"
+    },
+    "description": "从阵亡警员或武器店抢到冲锋枪与防弹衣的三阶血十字。他懂得利用街角掩体倾泻 9mm 弹雨，压制人类防线与幸存者。",
+    "copy-from": "mon_crossed_frantic",
+    "looks_like": "mon_feral_labsecurity_9mm",
+    "hp": 105,
+    "speed": 106,
+    "color": "red_white",
+    "melee_skill": 4,
+    "dodge": 3,
+    "vision_day": 52,
+    "armor": {
+      "bash": 8,
+      "cut": 12,
+      "bullet": 16
+    },
+    "starting_ammo": {
+      "9mm": 45
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 135,
+        "gun_type": "hk_mp5",
+        "ammo_type": "9mm",
+        "fake_skills": [
+          [
+            "gun",
+            5
+          ],
+          [
+            "smg",
+            5
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            2,
+            22,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 70,
+        "targeting_timeout_extend": -10,
+        "targeting_sound": "「站稳别动，让我把你的防毒面具打成筛子！」",
+        "targeting_volume": 22,
+        "no_ammo_sound": "咔哒——血十字冲锋枪打空弹匣！"
+      }
+    ],
+    "extend": {
+      "flags": [
+        "PRIORITIZE_TARGETS",
+        "DROPS_AMMO"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_breacher",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字破门霰弹手"
+    },
+    "description": "身穿防暴护甲、端着雷明顿 870 霰弹枪的狂化破门手，专门冲锋轰碎防线铁丝网、玻璃门窗并贴脸轰杀。",
+    "copy-from": "mon_crossed_gunman",
+    "looks_like": "mon_feral_labsecurity_9mm",
+    "hp": 115,
+    "speed": 104,
+    "color": "magenta_red",
+    "armor": {
+      "bash": 10,
+      "cut": 14,
+      "bullet": 18
+    },
+    "starting_ammo": {
+      "shot_00": 24
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 3,
+        "move_cost": 145,
+        "gun_type": "remington_870",
+        "ammo_type": "shot_00",
+        "fake_skills": [
+          [
+            "gun",
+            5
+          ],
+          [
+            "shotgun",
+            6
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            1,
+            14,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 65,
+        "targeting_sound": "哗啦——血十字推弹上膛，霰弹枪口直指你的胸口！",
+        "targeting_volume": 24,
+        "no_ammo_sound": "血十字的霰弹枪弹仓空了！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_rifleman",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字突击步枪手"
+    },
+    "description": "原为国民警卫队或正规军士兵，感染后仍完美保留步枪战术素养。端着 M4 卡宾枪在 30 格距离上精准点射与火力压制，是人类防线的头号梦魇。",
+    "copy-from": "mon_crossed_gunman",
+    "looks_like": "mon_feral_labsecurity_9mm",
+    "hp": 122,
+    "speed": 108,
+    "color": "red_green",
+    "vision_day": 56,
+    "armor": {
+      "bash": 12,
+      "cut": 16,
+      "bullet": 22
+    },
+    "starting_ammo": {
+      "556": 90
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 135,
+        "gun_type": "scar_l",
+        "ammo_type": "556",
+        "fake_skills": [
+          [
+            "gun",
+            6
+          ],
+          [
+            "rifle",
+            6
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 11,
+        "ranges": [
+          [
+            2,
+            30,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 70,
+        "targeting_sound": "「发现目标！5.56 压制射击——别让他跑进屋！」",
+        "targeting_volume": 26,
+        "no_ammo_sound": "血十字突击步枪空仓挂机！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_grenadier",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字爆破投弹手"
+    },
+    "description": "挎着 M79 榴弹发射器与高爆破片榴弹的狂化爆破兵！遇到固守掩体、门窗或人类防线时毫不犹豫轰出 40mm 高爆榴弹，连人带墙一起炸飞！",
+    "copy-from": "mon_crossed_gunman",
+    "looks_like": "mon_feral_human_tool",
+    "hp": 116,
+    "speed": 103,
+    "color": "red_yellow",
+    "vision_day": 54,
+    "armor": {
+      "bash": 10,
+      "cut": 14,
+      "bullet": 18
+    },
+    "starting_ammo": {
+      "40x46mm_m433": 8
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 6,
+        "move_cost": 165,
+        "gun_type": "m79",
+        "ammo_type": "40x46mm_m433",
+        "fake_skills": [
+          [
+            "gun",
+            6
+          ],
+          [
+            "launcher",
+            6
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 11,
+        "ranges": [
+          [
+            5,
+            26,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 90,
+        "targeting_sound": "「吃我一发高爆榴弹！！把你们的防线炸上天！！」",
+        "targeting_volume": 30,
+        "no_ammo_sound": "血十字榴弹手打光了 40mm 榴弹！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_arsonist",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字纵火焚城手"
+    },
+    "description": "背着 M202 四联装燃烧火箭筒的纵火狂徒！只要看见幸存者躲进屋里或人类建立街垒，立刻轰出凝固汽油燃烧弹把整栋楼烧成火海！",
+    "copy-from": "mon_crossed_gunman",
+    "looks_like": "mon_feral_human_tool",
+    "hp": 112,
+    "speed": 102,
+    "color": "red_yellow",
+    "vision_day": 52,
+    "armor": {
+      "bash": 8,
+      "cut": 10,
+      "bullet": 12,
+      "heat": 20
+    },
+    "starting_ammo": {
+      "m235tpa": 4
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 7,
+        "move_cost": 175,
+        "gun_type": "m202_flash",
+        "ammo_type": "m235tpa",
+        "fake_skills": [
+          [
+            "gun",
+            6
+          ],
+          [
+            "launcher",
+            6
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            6,
+            26,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 95,
+        "targeting_sound": "「躲在屋里是吧？请你们吃凝固汽油燃烧火箭！！」",
+        "targeting_volume": 32,
+        "no_ammo_sound": "纵火狂徒的燃烧火箭筒空了！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_rpg",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字反坦克炮手"
+    },
+    "description": "从军火库抢到 M72 LAW 反坦克火箭筒的狂化重炮手！专轰人类防线工事、房屋承重墙以及你驾驶的移动载具——绝不要在他瞄准时把车停在路中间！",
+    "copy-from": "mon_crossed_rifleman",
+    "looks_like": "mon_feral_labsecurity_9mm",
+    "hp": 128,
+    "speed": 100,
+    "color": "red_yellow",
+    "vision_day": 58,
+    "armor": {
+      "bash": 12,
+      "cut": 16,
+      "bullet": 22
+    },
+    "starting_ammo": {
+      "66mm_HEAT": 3,
+      "9mm": 30
+    },
+    "special_attacks": [
+      {
+        "id": "crossed_rpg_law",
+        "type": "gun",
+        "cooldown": 8,
+        "move_cost": 180,
+        "gun_type": "LAW",
+        "ammo_type": "66mm_HEAT",
+        "fake_skills": [
+          [
+            "gun",
+            7
+          ],
+          [
+            "launcher",
+            7
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 11,
+        "ranges": [
+          [
+            7,
+            32,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 100,
+        "targeting_sound": "「火箭筒锁定载具与阵地！！轰碎他们！！」",
+        "targeting_volume": 35,
+        "no_ammo_sound": "血十字扔掉了打空的火箭筒！"
+      },
+      {
+        "id": "crossed_rpg_sidearm",
+        "type": "gun",
+        "cooldown": 3,
+        "move_cost": 140,
+        "gun_type": "glock_19",
+        "ammo_type": "9mm",
+        "fake_skills": [
+          [
+            "gun",
+            5
+          ],
+          [
+            "pistol",
+            5
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            2,
+            16,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 70,
+        "targeting_sound": "「火箭打光了，手枪照样爆你的头！」",
+        "targeting_volume": 20
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_sniper",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字冷血狙击手"
+    },
+    "description": "趴在制高点或街角阴影里的三阶精准射手，端着 M14 EBR 7.62mm 精确步枪，能在 42 格开外一枪打穿防弹衣！",
+    "copy-from": "mon_crossed_rifleman",
+    "looks_like": "mon_feral_sapien_spear",
+    "hp": 110,
+    "speed": 106,
+    "color": "dark_gray_red",
+    "vision_day": 60,
+    "starting_ammo": {
+      "308": 40
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 4,
+        "move_cost": 160,
+        "gun_type": "m14ebr",
+        "ammo_type": "308",
+        "fake_skills": [
+          [
+            "gun",
+            8
+          ],
+          [
+            "rifle",
+            8
+          ]
+        ],
+        "fake_dex": 12,
+        "fake_per": 13,
+        "ranges": [
+          [
+            6,
+            42,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 95,
+        "targeting_sound": "「十字准星套住你的脑门了，跑快点啊哈哈哈哈！」",
+        "targeting_volume": 22,
+        "no_ammo_sound": "狙击手的步枪打空了弹匣！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_heavy_mg",
+    "type": "MONSTER",
+    "name": {
+      "str": "血十字重机枪狂徒"
+    },
+    "description": "浑身重型凯夫拉防弹甲、提着 M249 轻机枪狂笑扫射的火力怪兽！一轮弹链扫射就能压制整条街区，把毫无遮蔽的幸存者打成马蜂窝！",
+    "copy-from": "mon_crossed_rifleman",
+    "looks_like": "mon_feral_labsecurity_9mm",
+    "hp": 150,
+    "speed": 98,
+    "color": "red_yellow",
+    "armor": {
+      "bash": 16,
+      "cut": 22,
+      "bullet": 28
+    },
+    "starting_ammo": {
+      "556": 200
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 145,
+        "gun_type": "m249",
+        "ammo_type": "556",
+        "fake_skills": [
+          [
+            "gun",
+            7
+          ],
+          [
+            "rifle",
+            7
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 11,
+        "ranges": [
+          [
+            2,
+            34,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 80,
+        "targeting_sound": "「机枪架好了！！把整条街都给我扫平！！」",
+        "targeting_volume": 34,
+        "no_ammo_sound": "M249 轻机枪弹链打空了！"
+      }
+    ]
+  },
+  {
+    "id": "mon_crossed_alpha",
+    "type": "MONSTER",
+    "name": {
+      "str": "四阶超智血十字统帅（烟鬼级）"
+    },
+    "description": "极度罕见的「超级血十字」战略指挥官（如原著「烟鬼」）。他保持着冰冷残酷的理智、身着军用重甲、同时携带 M4 自动步枪与 M79 40mm 高爆榴弹发射器，负责统筹整个战区的血十字协同围剿与重火力破防——率先狙杀他可令整片战区的血十字失去指挥并陷入失控内乱！",
+    "copy-from": "mon_crossed_rifleman",
+    "looks_like": "mon_feral_sapien_spear",
+    "hp": 195,
+    "speed": 114,
+    "color": "white_red",
+    "melee_skill": 7,
+    "melee_dice": 2,
+    "melee_dice_sides": 9,
+    "melee_damage": [
+      {
+        "damage_type": "cut",
+        "amount": 10
+      }
+    ],
+    "dodge": 4,
+    "vision_day": 60,
+    "armor": {
+      "bash": 18,
+      "cut": 24,
+      "bullet": 28
+    },
+    "starting_ammo": {
+      "556": 120,
+      "40x46mm_m433": 6
+    },
+    "special_attacks": [
+      {
+        "id": "crossed_alpha_rifle",
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 125,
+        "gun_type": "scar_l",
+        "ammo_type": "556",
+        "fake_skills": [
+          [
+            "gun",
+            8
+          ],
+          [
+            "rifle",
+            8
+          ]
+        ],
+        "fake_dex": 12,
+        "fake_per": 13,
+        "ranges": [
+          [
+            2,
+            34,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 65,
+        "targeting_sound": "「都别乱冲，听我口令交叉火力封死出口！」",
+        "targeting_volume": 30
+      },
+      {
+        "id": "crossed_alpha_grenade",
+        "type": "gun",
+        "cooldown": 6,
+        "move_cost": 160,
+        "gun_type": "m79",
+        "ammo_type": "40x46mm_m433",
+        "fake_skills": [
+          [
+            "gun",
+            7
+          ],
+          [
+            "launcher",
+            7
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 12,
+        "ranges": [
+          [
+            6,
+            28,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": true,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "target_moving_vehicles": true,
+        "targeting_cost": 85,
+        "targeting_sound": "「统帅下令轰炸掩体！高爆榴弹发射！」",
+        "targeting_volume": 34
+      }
+    ]
+  },
+  {
+    "//": "==================== 第一天吃瓜群众与顽强抵抗的人类防线（9 类） ====================",
+    "id": "mon_crossed_civilian",
+    "type": "MONSTER",
+    "name": {
+      "str": "惊慌逃散的市民"
+    },
+    "description": "突发日第一天街头熙熙攘攘的普通市民，正尖叫着躲避疯狂追杀的血十字。被血十字扑倒感染后会立刻暴起暗红十字疹并原地化为新的血十字！",
+    "default_faction": "human",
+    "looks_like": "mon_civilian_panic",
+    "categories": [
+      "CROSSED"
+    ],
+    "bodytype": "human",
+    "species": [
+      "HUMAN"
+    ],
+    "volume": "62500 ml",
+    "weight": "75000 g",
+    "hp": 60,
+    "speed": 98,
+    "material": [
+      "flesh"
+    ],
+    "symbol": "@",
+    "color": "white",
+    "aggression": -60,
+    "morale": -50,
+    "melee_skill": 1,
+    "melee_dice": 1,
+    "melee_dice_sides": 3,
+    "dodge": 1,
+    "weakpoint_sets": [
+      "wps_humanoid_body",
+      "wps_vital_organs"
+    ],
+    "families": [
+      "prof_gross_anatomy",
+      "prof_intro_biology"
+    ],
+    "harvest": "human",
+    "dissect": "dissect_human_sample_single",
+    "vision_day": 28,
+    "vision_night": 3,
+    "path_settings": {
+      "max_dist": 20,
+      "allow_open_doors": true,
+      "avoid_traps": true,
+      "avoid_sharp": true
+    },
+    "death_drops": "default_zombie_death_drops",
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_CIVILIAN_TURN"
+    },
+    "upgrades": {
+      "half_life": 3,
+      "age_grow": 1,
+      "into": "mon_crossed_frantic"
+    },
+    "fear_triggers": [
+      "HURT",
+      "FRIEND_DIED",
+      "FRIEND_ATTACKED",
+      "FIRE",
+      "SOUND"
+    ],
+    "flags": [
+      "SEES",
+      "HEARS",
+      "WARM",
+      "HUMAN",
+      "CAN_OPEN_DOORS",
+      "PATH_AVOID_DANGER"
+    ]
+  },
+  {
+    "id": "mon_crossed_shopper",
+    "type": "MONSTER",
+    "name": {
+      "str": "趁乱抢购的路人"
+    },
+    "description": "怀抱食物、饮用水与日用品在超市与街口狂奔的市民。此时满城失序，你可以趁乱从商店与人群身边大肆搜刮物资！",
+    "copy-from": "mon_crossed_civilian",
+    "looks_like": "mon_civilian_stationary",
+    "color": "light_gray",
+    "hp": 62,
+    "speed": 95,
+    "death_drops": "shelter",
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_RUNNER_TURN"
+    },
+    "upgrades": {
+      "half_life": 3,
+      "age_grow": 1,
+      "into": "mon_crossed_runner"
+    }
+  },
+  {
+    "id": "mon_crossed_medic_flee",
+    "type": "MONSTER",
+    "name": {
+      "str": "撤离中的急诊医护"
+    },
+    "description": "身穿白大褂、携带着生物洗消与急救包的急诊科医护人员。",
+    "copy-from": "mon_crossed_civilian",
+    "looks_like": "mon_civilian_panic",
+    "color": "light_cyan",
+    "hp": 66,
+    "speed": 100,
+    "death_drops": "hospital_lab",
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_CIVILIAN_TURN"
+    },
+    "upgrades": {
+      "half_life": 3,
+      "age_grow": 1,
+      "into": "mon_crossed_blade"
+    }
+  },
+  {
+    "id": "mon_crossed_militia",
+    "type": "MONSTER",
+    "name": {
+      "str": "持枪自卫市民"
+    },
+    "description": "扛出家中莫斯伯格 500 霰弹枪、组织邻里在街区顽强抵抗血十字的硬汉市民！他对普通幸存者友好，一见到血十字就会果断开火阻击。",
+    "copy-from": "mon_crossed_civilian",
+    "default_faction": "crossed_defenders",
+    "looks_like": "mon_civilian_police",
+    "color": "light_green",
+    "hp": 84,
+    "speed": 102,
+    "aggro_character": false,
+    "aggression": 45,
+    "morale": 85,
+    "melee_skill": 3,
+    "dodge": 2,
+    "vision_day": 42,
+    "armor": {
+      "bash": 4,
+      "cut": 6,
+      "bullet": 6
+    },
+    "starting_ammo": {
+      "shot_00": 24
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 3,
+        "move_cost": 145,
+        "gun_type": "mossberg_500",
+        "ammo_type": "shot_00",
+        "fake_skills": [
+          [
+            "gun",
+            4
+          ],
+          [
+            "shotgun",
+            4
+          ]
+        ],
+        "fake_dex": 9,
+        "fake_per": 10,
+        "ranges": [
+          [
+            1,
+            14,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 60,
+        "targeting_sound": "「滚出我们的社区！砰！！」",
+        "targeting_volume": 24
+      }
+    ],
+    "death_drops": "shelter",
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_MILITIA_TURN"
+    },
+    "upgrades": {
+      "half_life": 4,
+      "age_grow": 1,
+      "into": "mon_crossed_breacher"
+    },
+    "fear_triggers": [
+      "FIRE"
+    ],
+    "extend": {
+      "flags": [
+        "DROPS_AMMO",
+        "PRIORITIZE_TARGETS"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_cop_patrol",
+    "type": "MONSTER",
+    "name": {
+      "str": "街头执勤警员"
+    },
+    "description": "突发日第一天在街头拉起警戒线、拿配枪拼死掩护市民撤离的巡逻警员。一旦被血十字突破防线感染，会立刻变成持枪血十字暴徒！",
+    "copy-from": "mon_crossed_civilian",
+    "default_faction": "crossed_defenders",
+    "looks_like": "mon_civilian_police",
+    "color": "blue",
+    "hp": 94,
+    "speed": 104,
+    "aggro_character": false,
+    "aggression": 55,
+    "morale": 95,
+    "melee_skill": 4,
+    "dodge": 2,
+    "vision_day": 46,
+    "armor": {
+      "bash": 8,
+      "cut": 10,
+      "bullet": 14
+    },
+    "starting_ammo": {
+      "9mm": 45
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 135,
+        "gun_type": "glock_19",
+        "ammo_type": "9mm",
+        "fake_skills": [
+          [
+            "gun",
+            4
+          ],
+          [
+            "pistol",
+            5
+          ]
+        ],
+        "fake_dex": 10,
+        "fake_per": 10,
+        "ranges": [
+          [
+            2,
+            18,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 60,
+        "targeting_sound": "「全体市民撤到防线后面！击毙一切红疹感染者！」",
+        "targeting_volume": 26
+      }
+    ],
+    "death_drops": "cop_gear",
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_COP_TURN"
+    },
+    "upgrades": {
+      "half_life": 4,
+      "age_grow": 1,
+      "into": "mon_crossed_gunman"
+    },
+    "fear_triggers": [
+      "FIRE"
+    ],
+    "extend": {
+      "flags": [
+        "DROPS_AMMO",
+        "PRIORITIZE_TARGETS"
+      ]
+    }
+  },
+  {
+    "id": "mon_crossed_swat",
+    "type": "MONSTER",
+    "name": {
+      "str": "特警防暴突击队"
+    },
+    "description": "全副武装的警察 SWAT 队员，配备 MP5 冲锋枪与全套防暴护甲，正在警局与主干道死守隔离防线！",
+    "copy-from": "mon_crossed_cop_patrol",
+    "looks_like": "mon_civilian_police",
+    "color": "light_blue",
+    "hp": 115,
+    "speed": 106,
+    "armor": {
+      "bash": 12,
+      "cut": 16,
+      "bullet": 20
+    },
+    "starting_ammo": {
+      "9mm": 90
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 130,
+        "gun_type": "hk_mp5",
+        "ammo_type": "9mm",
+        "fake_skills": [
+          [
+            "gun",
+            6
+          ],
+          [
+            "smg",
+            6
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 11,
+        "ranges": [
+          [
+            2,
+            24,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 55,
+        "targeting_sound": "「SWAT 交叉火力！别让感染者冲破街口防线！」",
+        "targeting_volume": 28
+      }
+    ],
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_RIFLEMAN_TURN"
+    },
+    "upgrades": {
+      "half_life": 5,
+      "age_grow": 1,
+      "into": "mon_crossed_rifleman"
+    }
+  },
+  {
+    "id": "mon_crossed_guard_rifle",
+    "type": "MONSTER",
+    "name": {
+      "str": "国民警卫队防线步枪手"
+    },
+    "description": "紧急开进城市建立隔离防线的国民警卫队正规军！身穿军用防弹插板、手持 M4 卡宾枪，正与源源不断涌来的血十字展开惨烈巷战！",
+    "copy-from": "mon_crossed_swat",
+    "looks_like": "mon_civilian_police",
+    "color": "green",
+    "hp": 126,
+    "speed": 108,
+    "vision_day": 54,
+    "armor": {
+      "bash": 14,
+      "cut": 18,
+      "bullet": 24
+    },
+    "starting_ammo": {
+      "556": 120
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 130,
+        "gun_type": "scar_l",
+        "ammo_type": "556",
+        "fake_skills": [
+          [
+            "gun",
+            7
+          ],
+          [
+            "rifle",
+            7
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 12,
+        "ranges": [
+          [
+            2,
+            32,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 55,
+        "targeting_sound": "「国民警卫队防线！自由开火，死守这个路口！」",
+        "targeting_volume": 30
+      }
+    ],
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_RIFLEMAN_TURN"
+    },
+    "upgrades": {
+      "half_life": 5,
+      "age_grow": 1,
+      "into": "mon_crossed_rifleman"
+    }
+  },
+  {
+    "id": "mon_crossed_guard_mg",
+    "type": "MONSTER",
+    "name": {
+      "str": "国民警卫队重机枪手"
+    },
+    "description": "架设 M249 轻机枪死守城市隔离防线的重火力机枪手！能用密集弹雨成片收割冲锋的血十字，但一旦被血十字火箭筒或榴弹敲掉防线，后果不堪设想！",
+    "copy-from": "mon_crossed_guard_rifle",
+    "looks_like": "mon_civilian_police",
+    "color": "light_green",
+    "hp": 145,
+    "speed": 100,
+    "armor": {
+      "bash": 16,
+      "cut": 20,
+      "bullet": 26
+    },
+    "starting_ammo": {
+      "556": 240
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 2,
+        "move_cost": 140,
+        "gun_type": "m249",
+        "ammo_type": "556",
+        "fake_skills": [
+          [
+            "gun",
+            7
+          ],
+          [
+            "rifle",
+            7
+          ]
+        ],
+        "fake_dex": 11,
+        "fake_per": 12,
+        "ranges": [
+          [
+            2,
+            34,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 60,
+        "targeting_sound": "哒哒哒哒！！「重机枪火力压制！！守住防线！！」",
+        "targeting_volume": 36
+      }
+    ],
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_MG_TURN"
+    },
+    "upgrades": {
+      "half_life": 6,
+      "age_grow": 1,
+      "into": "mon_crossed_heavy_mg"
+    }
+  },
+  {
+    "id": "mon_crossed_guard_sniper",
+    "type": "MONSTER",
+    "name": {
+      "str": "国民警卫队防线精确射手"
+    },
+    "description": "手持 M14 EBR 7.62mm 精确射手步枪的军方狙击手，专门点杀冲锋的血十字投弹手、火箭手与区域头领！",
+    "copy-from": "mon_crossed_guard_rifle",
+    "looks_like": "mon_civilian_police",
+    "color": "cyan",
+    "hp": 115,
+    "speed": 106,
+    "vision_day": 60,
+    "starting_ammo": {
+      "308": 60
+    },
+    "special_attacks": [
+      {
+        "type": "gun",
+        "cooldown": 3,
+        "move_cost": 150,
+        "gun_type": "m14ebr",
+        "ammo_type": "308",
+        "fake_skills": [
+          [
+            "gun",
+            8
+          ],
+          [
+            "rifle",
+            8
+          ]
+        ],
+        "fake_dex": 12,
+        "fake_per": 13,
+        "ranges": [
+          [
+            5,
+            42,
+            "DEFAULT"
+          ]
+        ],
+        "require_targeting_player": false,
+        "require_targeting_npc": false,
+        "require_targeting_monster": false,
+        "targeting_cost": 65,
+        "targeting_sound": "砰！「防线狙击手已击毙高危目标！」",
+        "targeting_volume": 26
+      }
+    ],
+    "death_function": {
+      "corpse_type": "NO_CORPSE",
+      "eoc": "EOC_CROSSED_SNIPER_TURN"
+    },
+    "upgrades": {
+      "half_life": 6,
+      "age_grow": 1,
+      "into": "mon_crossed_sniper"
+    }
+  },
+  {
+    "//": "==================== 全城高密度动态刷怪组（覆盖 48 个原版城市/医院/商场/警局/军方组） ====================",
+    "id": "GROUP_ZOMBIE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 340,
+        "pack_size": [
+          4,
+          8
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 180,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_medic_flee",
+        "weight": 45,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "24 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 75,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_cop_patrol",
+        "weight": 65,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_swat",
+        "weight": 35,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_rifle",
+        "weight": 45,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_mg",
+        "weight": 15,
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 95,
+        "pack_size": [
+          2,
+          5
+        ]
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 55,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 35,
+        "pack_size": [
+          1,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 30,
+        "pack_size": [
+          1,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_breacher",
+        "weight": 20,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 20,
+        "pack_size": [
+          1,
+          2
+        ],
+        "starts": "2 hours"
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 14,
+        "starts": "2 hours"
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 12,
+        "starts": "4 hours"
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 10,
+        "starts": "6 hours"
+      },
+      {
+        "monster": "mon_crossed_sniper",
+        "weight": 10,
+        "starts": "6 hours"
+      },
+      {
+        "monster": "mon_crossed_heavy_mg",
+        "weight": 10,
+        "starts": "8 hours"
+      },
+      {
+        "monster": "mon_crossed_alpha",
+        "weight": 8,
+        "starts": "10 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 260,
+        "pack_size": [
+          3,
+          6
+        ],
+        "starts": "24 hours"
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 180,
+        "pack_size": [
+          2,
+          5
+        ],
+        "starts": "24 hours"
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 120,
+        "pack_size": [
+          2,
+          3
+        ],
+        "starts": "24 hours"
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 75,
+        "starts": "24 hours"
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 45,
+        "starts": "24 hours"
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ZOMBIE_HORDE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 260,
+        "pack_size": [
+          5,
+          9
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_rifle",
+        "weight": 60,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_mg",
+        "weight": 25,
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 200,
+        "pack_size": [
+          3,
+          6
+        ]
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 130,
+        "pack_size": [
+          2,
+          5
+        ]
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 95,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 85,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 55,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 40
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 35
+      },
+      {
+        "monster": "mon_crossed_heavy_mg",
+        "weight": 30
+      },
+      {
+        "monster": "mon_crossed_alpha",
+        "weight": 20
+      }
+    ]
+  },
+  {
+    "id": "GROUP_VANILLA",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_VANILLA_ONLY_HUMANS",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_VANILLA_NO_FERAL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_VANILLA_DORMANT",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_CIVILIAN",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 480,
+        "pack_size": [
+          4,
+          8
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 240,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 100,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 120,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 60,
+        "pack_size": [
+          1,
+          3
+        ]
+      },
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 800,
+        "starts": "24 hours"
+      }
+    ]
+  },
+  {
+    "id": "GROUP_CIVILIAN_NO_FERAL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_FERAL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 190,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 170,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_breacher",
+        "weight": 140,
+        "pack_size": [
+          1,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 150,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 100
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 85
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 65
+      },
+      {
+        "monster": "mon_crossed_sniper",
+        "weight": 55
+      },
+      {
+        "monster": "mon_crossed_alpha",
+        "weight": 45
+      }
+    ]
+  },
+  {
+    "id": "FERAL_HUMANS",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_FERAL",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_HOUSE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 440,
+        "pack_size": [
+          2,
+          5
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 180,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 150,
+        "pack_size": [
+          1,
+          3
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 130,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 60,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 40
+      },
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 700,
+        "starts": "24 hours"
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PREPPER_HOUSE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 480,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_sniper",
+        "weight": 160,
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_breacher",
+        "weight": 180
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 180
+      }
+    ]
+  },
+  {
+    "id": "GROUP_POLICE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_cop_patrol",
+        "weight": 360,
+        "pack_size": [
+          3,
+          5
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_swat",
+        "weight": 260,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 160,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_breacher",
+        "weight": 100,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 65
+      }
+    ]
+  },
+  {
+    "id": "GROUP_POLICE_EXTRA",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_POLICE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ZOMBIE_COP",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_POLICE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ZOMBIE_PRISON",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_swat",
+        "weight": 280,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 260,
+        "pack_size": [
+          3,
+          5
+        ]
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 260,
+        "pack_size": [
+          3,
+          6
+        ]
+      },
+      {
+        "monster": "mon_crossed_breacher",
+        "weight": 120,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_alpha",
+        "weight": 80
+      }
+    ]
+  },
+  {
+    "id": "GROUP_HOSPITAL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_medic_flee",
+        "weight": 340,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 260,
+        "pack_size": [
+          4,
+          7
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_rifle",
+        "weight": 120,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 140,
+        "pack_size": [
+          3,
+          5
+        ]
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 80,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 60,
+        "pack_size": [
+          1,
+          3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_HOSPITAL_INCUBATOR",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_HOSPITAL",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MALL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 420,
+        "pack_size": [
+          5,
+          9
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 260,
+        "pack_size": [
+          4,
+          8
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_cop_patrol",
+        "weight": 90,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 130,
+        "pack_size": [
+          3,
+          6
+        ]
+      },
+      {
+        "monster": "mon_crossed_runner",
+        "weight": 60,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_gunman",
+        "weight": 40,
+        "pack_size": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PHARM",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 380,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_medic_flee",
+        "weight": 240,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 120,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 160,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 100,
+        "pack_size": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_GROCERY",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_shopper",
+        "weight": 480,
+        "pack_size": [
+          4,
+          8
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 240,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 100,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 180,
+        "pack_size": [
+          2,
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_SCHOOL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PARK_SCENIC",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PARK_PLAYGROUND",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ELECTRO",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ZOMBIE_GASSTATION",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 360,
+        "pack_size": [
+          3,
+          5
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_militia",
+        "weight": 160,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 180
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 160,
+        "pack_size": [
+          2,
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_CHURCH_ZOMBIE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_FIRE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 300,
+        "pack_size": [
+          2,
+          4
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 320,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_blade",
+        "weight": 220,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 160
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PUBLICWORKERS",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_civilian",
+        "weight": 400,
+        "pack_size": [
+          3,
+          5
+        ],
+        "ends": "30 hours"
+      },
+      {
+        "monster": "mon_crossed_arsonist",
+        "weight": 200
+      },
+      {
+        "monster": "mon_crossed_trapper",
+        "weight": 200,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_frantic",
+        "weight": 200,
+        "pack_size": [
+          2,
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GROUP_SMALL_STATION",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_LARGE_STATION",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE_HORDE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_HOTEL_POOL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_HOTEL_GYM",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_SEARCH_FITNESS",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_PLAIN",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_NURSING_HOME",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_HOSPITAL",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_RETIREMENT_COMMUNITY",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_CIVILIAN",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_FOOTBALL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_ZOMBIE_HORDE",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_STEEL_MILL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_PUBLICWORKERS",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_FORT",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_MIL_STRONG",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_ROOF_ZOMBIE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_null",
+        "weight": 350
+      },
+      {
+        "monster": "mon_crossed_guard_sniper",
+        "weight": 260,
+        "ends": "36 hours"
+      },
+      {
+        "monster": "mon_crossed_sniper",
+        "weight": 220
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 170
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MAYBE_ZOMBIE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_null",
+        "weight": 200
+      },
+      {
+        "group": "GROUP_ZOMBIE",
+        "weight": 800
+      }
+    ]
+  },
+  {
+    "//": "=== 军方与国家防线刷怪组：顽强抵抗的国民警卫队阵地 vs 血十字重火力突击 ===",
+    "id": "GROUP_MIL_WEAK",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_guard_rifle",
+        "weight": 380,
+        "pack_size": [
+          3,
+          5
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_mg",
+        "weight": 140,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_sniper",
+        "weight": 90,
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 140,
+        "pack_size": [
+          2,
+          3
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 90,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 80
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MIL_STRONG",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "monster": "mon_crossed_guard_rifle",
+        "weight": 300,
+        "pack_size": [
+          3,
+          6
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_mg",
+        "weight": 180,
+        "pack_size": [
+          2,
+          3
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_guard_sniper",
+        "weight": 120,
+        "pack_size": [
+          1,
+          2
+        ],
+        "ends": "48 hours"
+      },
+      {
+        "monster": "mon_crossed_rifleman",
+        "weight": 120,
+        "pack_size": [
+          2,
+          4
+        ]
+      },
+      {
+        "monster": "mon_crossed_heavy_mg",
+        "weight": 75,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_grenadier",
+        "weight": 70,
+        "pack_size": [
+          1,
+          2
+        ]
+      },
+      {
+        "monster": "mon_crossed_rpg",
+        "weight": 60
+      },
+      {
+        "monster": "mon_crossed_alpha",
+        "weight": 30
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MIL_BASE",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_MIL_STRONG",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MIL_BASE_CIVILIAN",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_MIL_WEAK",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MIL_BASE_HOSPITAL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_HOSPITAL",
+        "weight": 1000
+      }
+    ]
+  },
+  {
+    "id": "GROUP_MAYBE_MIL",
+    "type": "monstergroup",
+    "override": true,
+    "monsters": [
+      {
+        "group": "GROUP_MIL_WEAK",
+        "weight": 1000
+      }
+    ]
+  }
+]

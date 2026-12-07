@@ -614,30 +614,69 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
     }
 
-    // Pre-index visible creatures in the viewport so transient hit/explosion overlays can classify cleanly
-    // and natural monster curses backgrounds (magenta/blue/purple/red mtype colors & status hilites) NEVER draw boxes!
+    // Single-pass creature & NPC scan: eliminates 3x redundant g->all_creatures() walks,
+    // duplicate pos_bub() / u.sees() / attitude() calls, and per-NPC vector allocations!
+    constexpr int MM_RAD = 60;
+    struct CachedCritter {
+        const Creature *ptr = nullptr;
+        const monster *mon = nullptr;
+        const npc *guy = nullptr;
+        tripoint_bub_ms cp;
+        bool is_player = false;
+        bool in_viewport = false;
+        bool in_minimap = false;
+        monster_attitude mon_att = MATT_IGNORE;
+    };
+    static std::vector<CachedCritter> cached_critters;
     static std::unordered_map<int64_t, uint32_t> critter_sym_at;
     static std::unordered_map<int64_t, uint32_t> critter_bg_at;
+    cached_critters.clear();
     critter_sym_at.clear();
     critter_bg_at.clear();
     for (const Creature &critter : g->all_creatures()) {
         const tripoint_bub_ms cp = critter.pos_bub(here);
         if (cp.z() != z) continue;
-        if (cp.x() < origin_x || cp.x() >= origin_x + width || cp.y() < origin_y || cp.y() >= origin_y + height) {
+        const bool in_vp = (cp.x() >= origin_x && cp.x() < origin_x + width &&
+                            cp.y() >= origin_y && cp.y() < origin_y + height);
+        const int dx_mm = cp.x() - player_pos.x();
+        const int dy_mm = cp.y() - player_pos.y();
+        const bool in_mm = (std::abs(dx_mm) <= MM_RAD && std::abs(dy_mm) <= MM_RAD);
+        if (!in_vp && !in_mm) continue;
+
+        const bool is_player = (&critter == &u);
+        const monster *mon = is_player ? nullptr : critter.as_monster();
+        const npc *guy = (is_player || mon != nullptr) ? nullptr : critter.as_npc();
+
+        if (in_vp) {
+            const int64_t key = (static_cast<int64_t>(cp.y()) << 32) | static_cast<uint32_t>(cp.x());
+            const std::string &sym_s = critter.symbol();
+            uint32_t sym_cp = '@';
+            if (!sym_s.empty()) {
+                sym_cp = static_cast<unsigned char>(sym_s[0]);
+            }
+            critter_sym_at[key] = sym_cp;
+            if (mon != nullptr) {
+                critter_bg_at[key] = nc_color_bg_rgba(mon->type->color);
+            } else {
+                critter_bg_at[key] = nc_color_bg_rgba(critter.symbol_color());
+            }
+        }
+
+        if (!is_player && !u.sees(here, critter)) {
             continue;
         }
-        const int64_t key = (static_cast<int64_t>(cp.y()) << 32) | static_cast<uint32_t>(cp.x());
-        const std::string &sym_s = critter.symbol();
-        uint32_t sym_cp = '@';
-        if (!sym_s.empty()) {
-            sym_cp = static_cast<unsigned char>(sym_s[0]);
+        CachedCritter cc{};
+        cc.ptr = &critter;
+        cc.mon = mon;
+        cc.guy = guy;
+        cc.cp = cp;
+        cc.is_player = is_player;
+        cc.in_viewport = in_vp;
+        cc.in_minimap = in_mm;
+        if (mon != nullptr) {
+            cc.mon_att = mon->attitude(&u);
         }
-        critter_sym_at[key] = sym_cp;
-        if (const monster *mon = critter.as_monster()) {
-            critter_bg_at[key] = nc_color_bg_rgba(mon->type->color);
-        } else {
-            critter_bg_at[key] = nc_color_bg_rgba(critter.symbol_color());
-        }
+        cached_critters.push_back(cc);
     }
 
     const auto &st = state();
@@ -1179,18 +1218,14 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
     }
 
-    // Creatures (Player + Visible Monsters + Visible NPCs)
+    // Creatures (Player + Visible Monsters + Visible NPCs) — reuses single-pass cached_critters
     out.creatures.clear();
-    for (const Creature &critter : g->all_creatures()) {
-        const tripoint_bub_ms cp = critter.pos_bub(here);
-        if (cp.z() != z) continue;
-        if (cp.x() < origin_x || cp.x() >= origin_x + width || cp.y() < origin_y || cp.y() >= origin_y + height) {
-            continue;
-        }
-        const bool is_player = (&critter == &u);
-        if (!is_player && !u.sees(here, critter)) {
-            continue;
-        }
+    static std::vector<const item *> npc_worn_buf;
+    for (const CachedCritter &cc : cached_critters) {
+        if (!cc.in_viewport) continue;
+        const Creature &critter = *cc.ptr;
+        const tripoint_bub_ms &cp = cc.cp;
+        const bool is_player = cc.is_player;
         CcbWorldCreature wc{};
         wc.x = cp.x();
         wc.y = cp.y();
@@ -1208,8 +1243,8 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             wc.hp_cur = hp_cur;
             wc.hp_max = hp_max;
             wc.hp_pct = static_cast<uint8_t>(std::clamp((hp_cur * 100) / hp_max, 0, 100));
-        } else if (const monster *mon = critter.as_monster()) {
-            const monster_attitude att = mon->attitude(&u);
+        } else if (const monster *mon = cc.mon) {
+            const monster_attitude att = cc.mon_att;
             if (att == MATT_ATTACK || att == MATT_FOLLOW) {
                 wc.flags |= CCB_CRITTER_HOSTILE;
             } else if (att == MATT_FRIEND) {
@@ -1221,7 +1256,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             wc.hp_cur = hp_cur;
             wc.hp_max = hp_max;
             wc.hp_pct = static_cast<uint8_t>(std::clamp((hp_cur * 100) / hp_max, 0, 100));
-        } else if (const npc *guy = critter.as_npc()) {
+        } else if (const npc *guy = cc.guy) {
             const bool is_m = guy->get_gender();
             wc.flags = CCB_CRITTER_NPC | (is_m ? CCB_CRITTER_MALE : 0u);
             if (guy->is_enemy()) wc.flags |= CCB_CRITTER_HOSTILE;
@@ -1240,9 +1275,9 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                 wc.wield_str = intern.intern(gw->typeId().str());
             }
             int w_slot = 0;
-            std::vector<const item *> npc_worn;
-            guy->worn.inv_dump(npc_worn);
-            for (const item *wit : npc_worn) {
+            npc_worn_buf.clear();
+            guy->worn.inv_dump(npc_worn_buf);
+            for (const item *wit : npc_worn_buf) {
                 if (!wit || w_slot >= 4) break;
                 wc.worn_str[w_slot++] = intern.intern(wit->typeId().str());
             }
@@ -1253,7 +1288,6 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     // Real CCB Pixel Minimap RGBA (121x121 centered on player — true FOV + map memory + vehicles + monsters!)
     // Cache the static 14,641-cell terrain/memory base by (turn, player_pos, z) so mouse hover & look-around
     // skip 14,641 map/memory lookups (~100x faster!) and only re-stamp the few live creatures!
-    constexpr int MM_RAD = 60;
     constexpr int MM_SIZE = MM_RAD * 2 + 1; // 121
     constexpr size_t MM_BYTES = static_cast<size_t>(MM_SIZE) * static_cast<size_t>(MM_SIZE) * 4u;
     out.header.minimap_size = MM_SIZE;
@@ -1321,21 +1355,17 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     mm_mix(static_cast<uint64_t>(static_cast<uint32_t>(s_mm_px)) | (static_cast<uint64_t>(static_cast<uint32_t>(s_mm_py)) << 32));
     mm_mix(static_cast<uint64_t>(static_cast<uint32_t>(s_mm_pz)));
 
-    // Stamp visible creatures & player onto pixel minimap
-    for (const Creature &critter : g->all_creatures()) {
-        const tripoint_bub_ms cp = critter.pos_bub(here);
-        if (cp.z() != z) continue;
-        const int dx = cp.x() - player_pos.x();
-        const int dy = cp.y() - player_pos.y();
-        if (std::abs(dx) > MM_RAD || std::abs(dy) > MM_RAD) continue;
-        const bool is_player = (&critter == &u);
-        if (!is_player && !u.sees(here, critter)) continue;
+    // Stamp visible creatures & player onto pixel minimap (reuses single-pass cached_critters!)
+    for (const CachedCritter &cc : cached_critters) {
+        if (!cc.in_minimap) continue;
+        const int dx = cc.cp.x() - player_pos.x();
+        const int dy = cc.cp.y() - player_pos.y();
+        const bool is_player = cc.is_player;
 
         uint8_t r = 255, g8 = 255, b = 255;
         if (!is_player) {
-            if (const monster *m = critter.as_monster()) {
-                const auto att = m->attitude(&u);
-                if (att == MATT_ATTACK || att == MATT_FOLLOW) {
+            if (cc.mon != nullptr) {
+                if (cc.mon_att == MATT_ATTACK || cc.mon_att == MATT_FOLLOW) {
                     r = 255; g8 = 40; b = 40;
                 } else {
                     r = 255; g8 = 220; b = 60;

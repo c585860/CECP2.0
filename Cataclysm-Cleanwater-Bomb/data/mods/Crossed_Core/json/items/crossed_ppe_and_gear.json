@@ -1,0 +1,106 @@
+[
+  {
+    "id": "crossed_face_shield",
+    "type": "ITEM",
+    "subtypes": [ "ARMOR" ],
+    "copy-from": "goggles_welding",
+    "name": { "str": "工业防溅透明面屏" },
+    "description": "覆盖全脸眼口的聚碳酸酯透明防液面屏（T1 防化）。能阻断 88% 以上的正面体液溅射，且闷热代价极低；但遭遇近距离大股溅血后镜片会被糊花，需用擦镜布及时清理。",
+    "looks_like": "goggles_welding",
+    "color": "light_cyan",
+    "weight": "260 g",
+    "volume": "650 ml",
+    "material": [ "plastic" ],
+    "flags": [ "WATER_FRIENDLY", "OUTER" ]
+  },
+  {
+    "id": "crossed_respirator_pro",
+    "type": "ITEM",
+    "subtypes": [ "TOOL", "ARMOR" ],
+    "copy-from": "mask_gas",
+    "name": { "str": "CDC 全面罩生物防毒面具" },
+    "description": "配有宽视野防雾视窗与双重硅胶密封裙边的专业生物安全面罩（T2 防化）。提供高达 98% 的眼口体液密封阻断，但剧烈战斗时会积累呼吸阻力与闷热。",
+    "looks_like": "mask_gas",
+    "color": "dark_gray",
+    "weight": "620 g",
+    "volume": "1400 ml"
+  },
+  {
+    "id": "crossed_cdc_hazmat",
+    "type": "ITEM",
+    "subtypes": [ "ARMOR" ],
+    "copy-from": "hazmat_suit",
+    "name": { "str": "CDC 三级生物防化服" },
+    "description": "接缝热压密封的亮黄色三级生物安全连体防化服（T2 防化）。可几乎完全隔绝飞溅血液与体液渗入，但散热极差，持续奔跑或近战将迅速诱发防化热应激。",
+    "looks_like": "hazmat_suit",
+    "color": "yellow",
+    "weight": "1850 g",
+    "volume": "4200 ml"
+  },
+  {
+    "id": "crossed_kevlar_hazmat",
+    "type": "ITEM",
+    "subtypes": [ "ARMOR" ],
+    "copy-from": "hazmat_suit",
+    "name": { "str": "凯夫拉覆膜战术防化甲" },
+    "description": "在防割凯夫拉防暴护甲外侧热压疏水防液覆膜的终极单兵防化装具（T3 防化）。兼顾抗刀刃防撕裂与高密封防溅，大幅缓解闷热负担。",
+    "looks_like": "armor_riot",
+    "color": "light_gray",
+    "weight": "6200 g",
+    "volume": "7500 ml",
+    "material": [ "kevlar", "plastic" ]
+  },
+  {
+    "id": "crossed_riot_fork",
+    "type": "ITEM",
+    "copy-from": "spear_steel",
+    "name": { "str": "防暴防液隔离长叉" },
+    "description": "警用防暴钢叉，前端呈半月形限位锁扣，可在 2 格安全距离外顶住并制伏冲锋的血十字。其低飞溅穿刺设计可将近战反向溅血倍率降至 0.35 倍，是近战反血十字的黄金主武器。",
+    "looks_like": "spear_steel",
+    "symbol": "/",
+    "color": "light_gray",
+    "weight": "2350 g",
+    "volume": "3200 ml",
+    "longest_side": "195 cm",
+    "melee_damage": { "bash": 10, "stab": 24 },
+    "to_hit": 2,
+    "flags": [ "REACH_ATTACK", "SPEAR", "NONCONDUCTIVE" ]
+  },
+  {
+    "type": "item_group",
+    "id": "shelter",
+    "subtype": "distribution",
+    "entries": [
+      { "item": "crossed_face_shield", "prob": 22 },
+      { "item": "crossed_riot_fork", "prob": 14 }
+    ]
+  },
+  {
+    "type": "item_group",
+    "id": "cop_gear",
+    "subtype": "collection",
+    "entries": [
+      { "item": "crossed_riot_fork", "prob": 30 },
+      { "item": "crossed_face_shield", "prob": 28 },
+      { "item": "crossed_kevlar_hazmat", "prob": 8 }
+    ]
+  },
+  {
+    "type": "item_group",
+    "id": "hospital_lab",
+    "subtype": "distribution",
+    "entries": [
+      { "item": "crossed_face_shield", "prob": 35 },
+      { "item": "crossed_respirator_pro", "prob": 20 },
+      { "item": "crossed_cdc_hazmat", "prob": 18 }
+    ]
+  },
+  {
+    "type": "item_group",
+    "id": "hardware",
+    "subtype": "distribution",
+    "entries": [
+      { "item": "crossed_face_shield", "prob": 26 }
+    ]
+  }
+]

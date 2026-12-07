@@ -1,0 +1,97 @@
+[
+  {
+    "type": "SPECIES",
+    "id": "CROSSED",
+    "description": "血十字感染者",
+    "fear_triggers": [ "FIRE", "HURT" ],
+    "bleeds": "fd_crossed_blood",
+    "footsteps": "急促而亢奋的脚步声。"
+  },
+  {
+    "type": "MONSTER_FACTION",
+    "name": "crossed",
+    "friendly": [ "crossed" ],
+    "hate": [ "player", "human", "crossed_defenders", "animal", "small_animal", "mammal_small" ]
+  },
+  {
+    "type": "MONSTER_FACTION",
+    "name": "crossed_defenders",
+    "base_faction": "human",
+    "friendly": [ "player", "human", "crossed_defenders" ],
+    "hate": [ "crossed" ]
+  },
+  {
+    "type": "faction",
+    "id": "crossed_raiders",
+    "name": "血十字猎杀团",
+    "likes_u": -100,
+    "respects_u": -100,
+    "known_by_u": true,
+    "size": 500,
+    "power": 300,
+    "consumes_food": false,
+    "wealth": 0,
+    "relations": {
+      "your_followers": { "kill on sight": true },
+      "crossed_cdc_remnant": { "kill on sight": true },
+      "crossed_walled_farm": { "kill on sight": true },
+      "crossed_purifiers": { "kill on sight": true }
+    },
+    "mon_faction": "crossed",
+    "description": "面部浮现暗红十字状皮疹的狂化活人。他们保留完整的语言、枪械与战术协作能力，以残忍的伏击与围猎为乐。"
+  },
+  {
+    "type": "faction",
+    "id": "crossed_cdc_remnant",
+    "name": "CDC 生物安全残部",
+    "likes_u": 10,
+    "respects_u": 15,
+    "known_by_u": false,
+    "size": 40,
+    "power": 180,
+    "consumes_food": true,
+    "wealth": 20000,
+    "relations": {
+      "your_followers": { "lets you in": false, "knows your voice": false },
+      "crossed_raiders": { "kill on sight": true },
+      "crossed_walled_farm": { "lets you in": true, "watch your back": true }
+    },
+    "mon_faction": "human",
+    "description": "在突发日坚守检疫隔离线的疾控与野战医疗人员，实行极严格的体液筛查与气闸洗消制度。"
+  },
+  {
+    "type": "faction",
+    "id": "crossed_walled_farm",
+    "name": "高墙农庄社区",
+    "likes_u": 5,
+    "respects_u": 10,
+    "known_by_u": false,
+    "size": 65,
+    "power": 150,
+    "consumes_food": true,
+    "wealth": 15000,
+    "relations": {
+      "crossed_raiders": { "kill on sight": true },
+      "crossed_cdc_remnant": { "lets you in": true }
+    },
+    "mon_faction": "human",
+    "description": "由普通市民与退伍军人建立的封闭式乡村避难据点，依赖高墙、铁丝网与24小时哨塔熬过严冬。"
+  },
+  {
+    "type": "faction",
+    "id": "crossed_purifiers",
+    "name": "白炽清洗团",
+    "likes_u": -15,
+    "respects_u": 0,
+    "known_by_u": false,
+    "size": 30,
+    "power": 160,
+    "consumes_food": true,
+    "wealth": 10000,
+    "relations": {
+      "crossed_raiders": { "kill on sight": true }
+    },
+    "mon_faction": "human",
+    "description": "信奉「宁烧错不放过」的极端防火清理武装，对任何携带未洗消血迹的陌生人都充满敌意。"
+  }
+]

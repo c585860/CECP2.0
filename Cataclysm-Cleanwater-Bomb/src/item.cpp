@@ -3964,10 +3964,15 @@ bool item::use_amount( const itype_id &it, int &quantity, std::list<item> &used,
 
     for( item *removed : removed_items ) {
         // Handle cases where items are removed but the pocket isn't emptied
+        if( removed == nullptr || !this->has_item( *removed ) ) {
+            continue;
+        }
         item *parent = this->find_parent( *removed );
-        for( item_pocket *pocket : parent->get_standard_pockets() ) {
-            if( pocket->has_item( *removed ) ) {
-                pocket->unseal();
+        if( parent != nullptr ) {
+            for( item_pocket *pocket : parent->get_standard_pockets() ) {
+                if( pocket->has_item( *removed ) ) {
+                    pocket->unseal();
+                }
             }
         }
         this->remove_item( *removed );

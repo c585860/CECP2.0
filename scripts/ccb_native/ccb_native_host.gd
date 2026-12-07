@@ -1030,6 +1030,21 @@ func _process(delta: float) -> void:
 		term_frame = engine.poll_terminal_frame()
 		if bool(term_frame.get("valid", false)):
 			_last_gen = int(term_frame.get("generation", gen))
+			if not _pending_resize:
+				var f_cols := int(term_frame.get("cols", 0))
+				var f_rows := int(term_frame.get("rows", 0))
+				if f_cols >= 80 and f_rows >= 24 and (f_cols != _grid_cols or f_rows != _grid_rows):
+					var vw := int(size.x)
+					var vh := int(size.y) - TOP_BAR_H
+					if vw > 64 and vh > 64:
+						_grid_cols = f_cols
+						_grid_rows = f_rows
+						_cell_w = clampi(int(floor(float(vw) / float(f_cols))), 5, 24)
+						_cell_h = clampi(int(floor(float(vh) / float(f_rows))), 10, 42)
+						_text_size = clampi(mini(_cell_h - 2, _cell_w * 2), 9, 34)
+						if _term_overlay != null:
+							_term_overlay.configure_font(WindowTheme.interface_font(), _cell_w, _cell_h, _text_size)
+						_sync_terrain_rect()
 			var old_owner := _term_overlay.modal_owner
 			var prev_hosted := _term_overlay.has_hosted_windows()
 			_term_overlay.update_frame(term_frame)

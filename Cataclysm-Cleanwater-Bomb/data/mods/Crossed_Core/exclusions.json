@@ -1,0 +1,72 @@
+[
+  {
+    "//": "保留血十字活人生态、人类防线与自然野生动物，彻底清空丧尸、异界、真菌与机器人。",
+    "type": "MONSTER_WHITELIST",
+    "mode": "EXCLUSIVE",
+    "categories": [ "CROSSED", "WILDLIFE" ]
+  },
+  {
+    "//": "白名单锁定：开局场景仅显示《血十字》专属第一天场景，彻底隐藏全部原版与其它核心包场景。",
+    "type": "SCENARIO_BLACKLIST",
+    "subtype": "whitelist",
+    "scenarios": [
+      "crossed_day0_shelter",
+      "crossed_day0_home",
+      "crossed_day0_clinic",
+      "crossed_day0_hardware"
+    ]
+  },
+  {
+    "type": "EXTERNAL_OPTION",
+    "name": "DISABLE_ROBOT_RESPONSE",
+    "stype": "bool",
+    "value": true
+  },
+  {
+    "type": "EXTERNAL_OPTION",
+    "name": "GENERIC_SCENARIO_ID",
+    "//": "角色创建默认选中《血十字》突发日第一天开局场景。",
+    "stype": "string_input",
+    "value": "crossed_day0_shelter"
+  },
+  {
+    "type": "EXTERNAL_OPTION",
+    "name": "OVERRIDE_VEHICLE_INIT_STATE",
+    "//": "突发日第一天刚爆发，街上与停车场的车辆应当完好且带油，而非提前报废！",
+    "stype": "bool",
+    "value": true
+  },
+  {
+    "type": "EXTERNAL_OPTION",
+    "name": "VEHICLE_STATUS_AT_SPAWN",
+    "//": "0 = 完好无损，立即可发动驾驶！",
+    "stype": "int",
+    "value": 0
+  },
+  {
+    "type": "EXTERNAL_OPTION",
+    "name": "VEHICLE_FUEL_AT_SPAWN",
+    "//": "默认油箱 65% 油量，方便第一天街头抢车突围。",
+    "stype": "int",
+    "value": 65
+  },
+  {
+    "type": "pp_generator",
+    "id": "riot_damage",
+    "//": "关闭原版开局提前砸毁门窗与建筑的后处理，还原第一天清晨刚刚爆发的完好城市。",
+    "sub_generators": []
+  },
+  {
+    "type": "pp_generator",
+    "id": "riot_damage_road",
+    "//": "关闭原版开局提前砸毁街道车辆的后处理。",
+    "sub_generators": []
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_PORTAL_STORM_WARN_OR_CAUSE_RECURRING",
+    "recurrence": [ "10 days", "11 days" ],
+    "global": true,
+    "effect": []
+  }
+]
