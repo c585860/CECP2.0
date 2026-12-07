@@ -67,6 +67,7 @@
 #include "sounds.h"
 #include "string_formatter.h"
 #include "tileray.h"
+#include "tactical_ai_core.hpp"
 #include "translations.h"
 #include "trap.h"
 #include "type_id.h"
@@ -1001,6 +1002,11 @@ void monster::move()
         return;
     }
     Character &player_character = get_player_character();
+
+    // High-IQ Crossed tactical siege/ambush construction (O(1) skip for non-Crossed monsters)
+    if( tactical_ai::tick_monster_tactical_ai( *this, here ) ) {
+        return;
+    }
 
     behavior::monster_oracle_t oracle( this );
     behavior::tree goals;

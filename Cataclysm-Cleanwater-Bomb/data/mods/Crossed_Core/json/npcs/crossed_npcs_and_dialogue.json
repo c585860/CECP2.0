@@ -1,0 +1,261 @@
+[
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_COMPANION_INTRO",
+    "dynamic_line": "先停步！把护目镜摘一下让我看清你的眉骨……呼，没有十字疹。我是林清，急诊室出来的。这鬼地方一个人睡不着觉，如果你讲究防化规矩，我们可以搭伙活下去。",
+    "responses": [
+      {
+        "text": "我随身带了防化自检终端与洗消套件，讲究规矩。一起走吧。",
+        "topic": "TALK_DONE",
+        "effect": "follow"
+      },
+      {
+        "text": "你刚才有没有被血溅到？把口罩拉下来让我检查一下。",
+        "topic": "TALK_CROSSED_COMPANION_CHECK"
+      },
+      {
+        "text": "我目前习惯独行，保重。",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_COMPANION_CHECK",
+    "dynamic_line": "你看仔细了——眼白干净、体温正常、外衣袖口也用漂白水擦过。不过说好了：以后交战要是你把最好的面屏留给自己却让我裸脸肉搏，我可不会替你送死。",
+    "responses": [
+      {
+        "text": "成交，防护物资优先均分。跟紧我。",
+        "topic": "TALK_DONE",
+        "effect": "follow"
+      },
+      {
+        "text": "明白了，先各自戒备。",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_LURE_BAIT",
+    "dynamic_line": "咳咳……救救我……我的腿扭伤了，围巾里太冷不敢摘……再走近两步拉我一把好吗？（你隐约听见他喉咙深处压抑着一声怪异的抽笑）",
+    "responses": [
+      {
+        "text": "【保持警戒】不对劲！你眉骨边那是红疹——立刻后退！",
+        "topic": "TALK_DONE",
+        "effect": "hostile"
+      },
+      {
+        "text": "别怕，我凑近帮你看看伤势……",
+        "topic": "TALK_DONE",
+        "effect": "hostile"
+      }
+    ]
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_companion_lin",
+    "name_unique": "林清",
+    "name_suffix": "急诊护士",
+    "gender": "female",
+    "class": "NC_DOCTOR",
+    "attitude": 0,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_COMPANION_INTRO",
+    "faction": "crossed_cdc_remnant"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_lure_bandit",
+    "name_suffix": "裹着围巾的求救者",
+    "class": "NC_THUG",
+    "attitude": 0,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_LURE_BAIT",
+    "faction": "crossed_raiders"
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_MIL_GUARD",
+    "dynamic_line": "停步！这里是国民警卫队军车防线与检疫封锁区！没有上级通行令禁止靠近车辆与补给箱——立刻后退，否则我们有权当场击毙！",
+    "responses": [
+      {
+        "text": "明白，我这就举起双手后退离开！",
+        "topic": "TALK_DONE"
+      },
+      {
+        "text": "我也是未感染的幸存者，别开枪，我只是路过！",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_STORE_GUARD",
+    "dynamic_line": "站住！这家超市里的食物、药品和防化装备已经被我们防卫队接管了！外面全是血十字疯子，不准再往前走半步，立刻滚开！",
+    "responses": [
+      {
+        "text": "别开枪，我马上退后离开。",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_convoy_soldier",
+    "name_suffix": "国民警卫队防线士兵",
+    "class": "NC_SOLDIER",
+    "attitude": 0,
+    "mission": "GUARD",
+    "chat": "TALK_CROSSED_MIL_GUARD",
+    "faction": "crossed_cdc_remnant"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_checkpoint_officer",
+    "name_suffix": "军车防线指挥官",
+    "class": "NC_SOLDIER",
+    "attitude": 0,
+    "mission": "GUARD_PATROL",
+    "chat": "TALK_CROSSED_MIL_GUARD",
+    "faction": "crossed_cdc_remnant"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_store_guard",
+    "name_suffix": "超市武装守卫",
+    "class": "NC_SOLDIER",
+    "attitude": 0,
+    "mission": "GUARD",
+    "chat": "TALK_CROSSED_STORE_GUARD",
+    "faction": "crossed_walled_farm"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_raider_leader",
+    "name_suffix": "血十字突击小队指挥官",
+    "class": "NC_SOLDIER",
+    "attitude": 10,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_LURE_BAIT",
+    "faction": "crossed_raiders"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_raider_driver",
+    "name_suffix": "血十字飙车突击手",
+    "class": "NC_SOLDIER",
+    "attitude": 10,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_LURE_BAIT",
+    "faction": "crossed_raiders"
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_COLONEL_HUB",
+    "dynamic_line": "能穿着干净装备走到我面前，说明你懂防化规矩。我是陈铁军，这座封锁据点的指挥官。城里已经有高智商的超级血十字在拉拢疯子建巢城——我们正在加固防线、派出车队抢运物资，你要交易补给还是帮我们斩首那群疯子头领？",
+    "responses": [
+      {
+        "text": "我要和据点交易物资与弹药。",
+        "topic": "TALK_CROSSED_COLONEL_HUB",
+        "effect": "start_trade"
+      },
+      {
+        "text": "把附近血十字巢城和防线的局势告诉我。",
+        "topic": "TALK_CROSSED_COLONEL_INTEL"
+      },
+      {
+        "text": "我愿意协助防守并猎杀血十字统帅，请给我据点通行信任！",
+        "topic": "TALK_DONE",
+        "effect": [ { "u_faction_rep": 20 } ]
+      },
+      {
+        "text": "明白，我先继续在城里行动。",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_COLONEL_INTEL",
+    "dynamic_line": "按大地图（M 键）就能看到我们标出的绿色【人类据点】与红色【血十字巢城】。记住两点：第一，别沾着感染血靠近哨卡，士兵会直接开火；第二，血十字巢城全靠里面的超智统帅指挥——只要狙杀那个统帅，整座巢城就会当场内乱崩盘，你可以趁乱抄军火库或者帮我们光复据点！",
+    "responses": [
+      {
+        "text": "记住了，我去干掉他们的头领！",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "talk_topic",
+    "id": "TALK_CROSSED_QUARTERMASTER",
+    "dynamic_line": "欢迎来到封锁据点军需处。只要身上没沾感染血、没引起哨卡警报，手里的防化滤芯、食物、药品和弹药都可以拿来等价交换。",
+    "responses": [
+      {
+        "text": "看看你这儿有什么补给可交易。",
+        "topic": "TALK_CROSSED_QUARTERMASTER",
+        "effect": "start_trade"
+      },
+      {
+        "text": "先看看，回头再来。",
+        "topic": "TALK_DONE"
+      }
+    ]
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_leader_colonel",
+    "name_unique": "陈铁军",
+    "name_suffix": "封锁据点指挥官",
+    "gender": "male",
+    "class": "NC_SOLDIER",
+    "attitude": 0,
+    "mission": "GUARD",
+    "chat": "TALK_CROSSED_COLONEL_HUB",
+    "faction": "crossed_cdc_remnant"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_leader_warden",
+    "name_unique": "老周",
+    "name_suffix": "武装据点队长",
+    "gender": "male",
+    "class": "NC_SOLDIER",
+    "attitude": 0,
+    "mission": "GUARD",
+    "chat": "TALK_CROSSED_COLONEL_HUB",
+    "faction": "crossed_walled_farm"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_quartermaster",
+    "name_suffix": "据点军需后勤官",
+    "class": "NC_DOCTOR",
+    "attitude": 0,
+    "mission": "SHOPKEEP",
+    "chat": "TALK_CROSSED_QUARTERMASTER",
+    "faction": "crossed_cdc_remnant"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_warlord_smokey",
+    "name_unique": "灰烬",
+    "name_suffix": "超级血十字巢城统帅",
+    "gender": "male",
+    "class": "NC_SOLDIER",
+    "attitude": 10,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_LURE_BAIT",
+    "faction": "crossed_raiders"
+  },
+  {
+    "type": "npc",
+    "id": "npc_crossed_raider_gunner",
+    "name_suffix": "血十字车载火力手",
+    "class": "NC_SOLDIER",
+    "attitude": 10,
+    "mission": "NULL",
+    "chat": "TALK_CROSSED_LURE_BAIT",
+    "faction": "crossed_raiders"
+  }
+]

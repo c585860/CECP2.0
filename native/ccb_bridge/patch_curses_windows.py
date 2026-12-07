@@ -98,6 +98,13 @@ elif source.stem == "options":
          "draw_borders_external( w_options_border, getbegy( w_options_header ), vert_lines,")
     edit("point( x + 1, getmaxy( w ) - 1 )", "point( x + 1 + ccb_bridge::window_pad_x, getmaxy( w ) - 1 )")
     edit("point::zero, iMinScreenWidth - 2, c_white, tooltip", "point::zero, getmaxx( w_options_tooltip ), c_white, tooltip")
+    edit("""        case COPT_CURSES_HIDE: // NOLINT(bugprone-branch-clone)
+#if !defined(TILES) // If not defined, it's the curses interface.
+            return true;
+#else
+            return false;
+#endif""", """        case COPT_CURSES_HIDE: // NOLINT(bugprone-branch-clone)
+            return false;""")
     edit("""        case COPT_NO_SOUND_HIDE:
 #if !defined(SDL_SOUND) // If not defined, we have no sound support.
             return true;
@@ -105,6 +112,18 @@ elif source.stem == "options":
             return false;
 #endif""", """        case COPT_NO_SOUND_HIDE:
             return false;""")
+    edit("""#else
+    ( void ) terminal_size_changed;
+#endif""", """#else
+    if( terminal_size_changed ) {
+        const int set_x = std::clamp( ::get_option<int>( "TERMINAL_X" ), 80, 320 );
+        const int set_y = std::clamp( ::get_option<int>( "TERMINAL_Y" ), 24, 120 );
+        get_option( "TERMINAL_X" ).setValue( set_x );
+        get_option( "TERMINAL_Y" ).setValue( set_y );
+        save();
+        ccb_bridge::apply_host_resize( set_x, set_y );
+    }
+#endif""")
 
 elif source.stem == "inventory_ui":
     text = '#include "bridge_window_layers.hpp"\n' + text

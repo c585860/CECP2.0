@@ -58,6 +58,7 @@
 #include "input_replay.h"
 #include "item_wakeup.h"
 #include "magic_enchantment.h"
+#include "tactical_ai_core.hpp"
 #include "map.h"
 #include "map_iterator.h"
 #include "map_scale_constants.h"
@@ -1311,6 +1312,8 @@ void game::simulate_turn_suffix()
         cata_mp::wait_for_client_action();
     }
     monmove();
+    tactical_ai::tick_dynamic_convoys( m );
+    tactical_ai::tick_settlement_director( m );
 
     if( calendar::once_every( time_between_npc_OM_moves ) ) {
         overmap_npc_move();

@@ -124,8 +124,14 @@ var _armor_list_vbox: VBoxContainer
 
 # 11. Unified Window Hub & UI Theme Customizer (window_hub)
 var _hub_module_btns: Dictionary = {}
+var _hub_hp_mode_btns: Dictionary = {}
 var _theme_pri_picker: ColorPickerButton
 var _theme_sec_picker: ColorPickerButton
+
+# 14. Native Vehicle Dashboard / Speedometer module (vehicle_hud)
+var _vehicle_canvas: Control
+var _vehicle_hud_data: Dictionary = {}
+var _vehicle_was_active := false
 
 # 12. Permanent Native Mouse View module (mouse_view — replaces blinking vanilla live_view!)
 var _mv_scroll: ScrollContainer
@@ -514,6 +520,7 @@ func _apply_inv_snapshot() -> void:
 	_update_ground_window()
 	_update_char_sheet_window()
 	_update_armor_layers_window()
+	_update_vehicle_hud_window()
 	_update_open_bag_windows()
 	_update_item_detail_from_snapshot()
 
@@ -712,6 +719,9 @@ func _build_core_windows() -> void:
 	# 13. Independent Draggable Native Item Detail Window (物品详细属性 + 快捷动作)
 	_build_item_detail_window()
 
+	# 14. Native Vehicle Dashboard / Speedometer module (驾驶载具时自动弹出的现代化仪表盘)
+	_build_vehicle_hud_window()
+
 	_apply_saved_or_default_window_states()
 
 
@@ -791,6 +801,161 @@ func _build_item_detail_window() -> void:
 	_detail_actions_flow.add_theme_constant_override("h_separation", 4)
 	_detail_actions_flow.add_theme_constant_override("v_separation", 4)
 	root.add_child(_detail_actions_flow)
+
+
+func _build_vehicle_hud_window() -> void:
+	var w_veh := _create_window("vehicle_hud", "载具仪表盘", Rect2(440, 514, 324, 138), Vector2(216, 104))
+	_vehicle_canvas = Control.new()
+	_vehicle_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_vehicle_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_vehicle_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vehicle_canvas.draw.connect(_draw_vehicle_canvas)
+	w_veh.get_body_host().add_child(_vehicle_canvas)
+
+
+func _update_vehicle_hud_window() -> void:
+	var hud: Dictionary = _inv_data.get("hud", {})
+	var veh_raw = hud.get("vehicle", {})
+	var vd: Dictionary = veh_raw if (veh_raw is Dictionary) else {}
+	_vehicle_hud_data = vd
+	var active := bool(vd.get("active", false))
+	var w_veh: FloatWindow = _windows.get("vehicle_hud")
+	if w_veh != null:
+		if active and not _vehicle_was_active:
+			w_veh.visible = true
+			if w_veh.is_collapsed:
+				w_veh.set_collapsed(false)
+			_sync_taskbar_states()
+		elif not active and _vehicle_was_active:
+			w_veh.visible = false
+			_sync_taskbar_states()
+		if active:
+			var vname := str(vd.get("name", "载具"))
+			w_veh.set_title_text("载具仪表盘", vname)
+		else:
+			w_veh.set_title_text("载具仪表盘", "")
+	_vehicle_was_active = active
+	if _vehicle_canvas != null:
+		_vehicle_canvas.queue_redraw()
+
+
+func _draw_vehicle_canvas() -> void:
+	if _ui_font == null or _vehicle_canvas == null:
+		return
+	var sz := _vehicle_canvas.size
+	var pri := VUI.accent_primary()
+	var sec := VUI.accent_secondary()
+	var active := bool(_vehicle_hud_data.get("active", false))
+	if not active:
+		_vehicle_canvas.draw_string(_ui_font, Vector2(8.0, 26.0), "当前未驾驶载具",
+			HORIZONTAL_ALIGNMENT_LEFT, sz.x - 16.0, 12, COL_DIM)
+		_vehicle_canvas.draw_string(_ui_font, Vector2(8.0, 46.0), "坐到驾驶位后按 ^ 操控载具，此处会自动亮起车速与仪表。",
+			HORIZONTAL_ALIGNMENT_LEFT, sz.x - 16.0, 10, COL_DIM)
+		return
+
+	var spd := int(_vehicle_hud_data.get("speed", 0))
+	var cruise := int(_vehicle_hud_data.get("cruise", 0))
+	var safe_spd := maxi(1, int(_vehicle_hud_data.get("safe_speed", 60)))
+	var max_spd := maxi(safe_spd, int(_vehicle_hud_data.get("max_speed", 100)))
+	var unit := str(_vehicle_hud_data.get("unit", "km/h"))
+	var skidding := bool(_vehicle_hud_data.get("skidding", false))
+	var eng_on := bool(_vehicle_hud_data.get("engine_on", false))
+	var lights_on := bool(_vehicle_hud_data.get("lights_on", false))
+	var strain_pct := int(_vehicle_hud_data.get("strain_pct", 0))
+	var az := str(_vehicle_hud_data.get("azimuth", "N"))
+	var hdg := int(_vehicle_hud_data.get("heading_deg", 0))
+	var fuel_pct := int(_vehicle_hud_data.get("fuel_pct", -1))
+	var bat_pct := int(_vehicle_hud_data.get("battery_pct", -1))
+
+	var spd_col := pri
+	if skidding or strain_pct >= 35:
+		spd_col = COL_RED
+	elif strain_pct > 0:
+		spd_col = COL_YELLOW
+	elif spd == 0:
+		spd_col = COL_TEXT
+
+	# Row 1: Big digital speedometer + cruise + status badges
+	var bold_f := VUI.interface_font_bold()
+	var spd_str := "%d" % spd
+	_vehicle_canvas.draw_string(bold_f, Vector2(8.0, 31.0), spd_str, HORIZONTAL_ALIGNMENT_LEFT, 96.0, 26, spd_col)
+	var unit_x := 8.0 + bold_f.get_string_size(spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 26).x + 5.0
+	_vehicle_canvas.draw_string(_ui_font, Vector2(unit_x, 29.0), unit, HORIZONTAL_ALIGNMENT_LEFT, 52.0, 11, COL_DIM)
+
+	# Right side: cruise target + heading + skidding alert
+	var right_x := maxf(unit_x + 42.0, sz.x * 0.44)
+	var right_w := maxf(40.0, sz.x - right_x - 6.0)
+	var cr_col := COL_YELLOW if cruise != spd else pri
+	var cr_txt := "巡航目标: %d %s" % [cruise, unit]
+	_vehicle_canvas.draw_string(_ui_font, Vector2(right_x, 15.0), cr_txt, HORIZONTAL_ALIGNMENT_LEFT, right_w, 11, cr_col)
+	var hdg_txt := "航向: %s (%d°)" % [az, hdg]
+	if skidding:
+		hdg_txt = "⚠ 打滑失控!  " + hdg_txt
+	_vehicle_canvas.draw_string(_ui_font, Vector2(right_x, 31.0), hdg_txt, HORIZONTAL_ALIGNMENT_LEFT, right_w, 10,
+		COL_RED if skidding else COL_TEXT)
+
+	# Row 2: Visual speed bar (0..max_spd) with safe_speed tick & cruise target marker!
+	var bar_x := 8.0
+	var bar_y := 44.0
+	var bar_w := maxf(60.0, sz.x - 16.0)
+	var bar_h := 12.0
+	_vehicle_canvas.draw_rect(Rect2(bar_x, bar_y, bar_w, bar_h), Color(0.06, 0.08, 0.10, 1.0), true)
+	var spd_ratio := clampf(absf(float(spd)) / float(max_spd), 0.0, 1.0)
+	if spd_ratio > 0.005:
+		_vehicle_canvas.draw_rect(Rect2(bar_x + 1.0, bar_y + 1.0, (bar_w - 2.0) * spd_ratio, bar_h - 2.0), spd_col, true)
+	# Safe speed vertical notch
+	var safe_x := bar_x + clampf(float(safe_spd) / float(max_spd), 0.05, 0.98) * bar_w
+	_vehicle_canvas.draw_line(Vector2(safe_x, bar_y - 2.0), Vector2(safe_x, bar_y + bar_h + 2.0), COL_YELLOW, 1.5)
+	# Cruise velocity target triangle pointer
+	if cruise != 0:
+		var cr_x := bar_x + clampf(absf(float(cruise)) / float(max_spd), 0.0, 1.0) * bar_w
+		var tri := PackedVector2Array([
+			Vector2(cr_x, bar_y - 1.0),
+			Vector2(cr_x - 4.0, bar_y - 6.0),
+			Vector2(cr_x + 4.0, bar_y - 6.0),
+		])
+		_vehicle_canvas.draw_colored_polygon(tri, Color(1.0, 0.94, 0.40, 0.95))
+	_vehicle_canvas.draw_rect(Rect2(bar_x, bar_y, bar_w, bar_h), Color(sec.r, sec.g, sec.b, 0.85), false, 1.0)
+
+	# Row 3: Status indicators (Engine / Headlights / Safe speed)
+	var r3_y := 71.0
+	var eng_s := "引擎:运行" if eng_on else "引擎:熄火"
+	var lgt_s := "车灯:开" if lights_on else "车灯:关"
+	var safe_s := "安全:%d%s" % [safe_spd, unit]
+	_vehicle_canvas.draw_string(_ui_font, Vector2(8.0, r3_y), eng_s, HORIZONTAL_ALIGNMENT_LEFT, 74.0, 10, COL_GREEN if eng_on else COL_DIM)
+	_vehicle_canvas.draw_string(_ui_font, Vector2(82.0, r3_y), lgt_s, HORIZONTAL_ALIGNMENT_LEFT, 60.0, 10, COL_YELLOW if lights_on else COL_DIM)
+	_vehicle_canvas.draw_string(_ui_font, Vector2(144.0, r3_y), safe_s, HORIZONTAL_ALIGNMENT_RIGHT, maxf(60.0, sz.x - 152.0), 10, COL_DIM)
+
+	# Row 4: Fuel & Battery mini bars
+	var r4_y := 80.0
+	var draw_gauge := func(gx: float, gw: float, lbl: String, pct: int, default_col: Color):
+		var col := COL_RED if pct < 15 else (COL_YELLOW if pct < 35 else default_col)
+		var txt := "%s %d%%" % [lbl, pct] if pct >= 0 else "%s --" % lbl
+		_vehicle_canvas.draw_string(_ui_font, Vector2(gx, r4_y + 10.0), txt, HORIZONTAL_ALIGNMENT_LEFT, gw, 10, col if pct >= 0 else COL_DIM)
+		var by := r4_y + 13.0
+		_vehicle_canvas.draw_rect(Rect2(gx, by, gw, 6.0), Color(0.06, 0.08, 0.10, 1.0), true)
+		if pct > 0:
+			_vehicle_canvas.draw_rect(Rect2(gx + 1.0, by + 1.0, (gw - 2.0) * (float(pct) / 100.0), 4.0), col, true)
+		_vehicle_canvas.draw_rect(Rect2(gx, by, gw, 6.0), Color(sec.r, sec.g, sec.b, 0.7), false, 1.0)
+
+	var half_g := (bar_w - 10.0) * 0.5
+	draw_gauge.call(bar_x, half_g, "燃油", fuel_pct, COL_GREEN)
+	draw_gauge.call(bar_x + half_g + 10.0, half_g, "电量", bat_pct, COL_CYAN)
+
+
+func _sync_hp_mode_buttons() -> void:
+	var cur := VUI.get_hp_bar_mode()
+	var pri := VUI.accent_primary()
+	var sec := VUI.accent_secondary()
+	for mid_v in _hub_hp_mode_btns:
+		var mid := str(mid_v)
+		var btn: Button = _hub_hp_mode_btns[mid_v]
+		var active := (mid == cur)
+		var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		sb.border_color = pri if active else Color(sec.r * 0.72, sec.g * 0.72, sec.b * 0.78, 0.90)
+		sb.bg_color = VUI.button_active_bg() if active else Color(0.05, 0.06, 0.08, 1.0)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_color_override("font_color", pri if active else COL_TEXT)
 
 
 func _draw_detail_icon() -> void:
@@ -1261,6 +1426,7 @@ func _build_window_hub() -> void:
 		["ground", "周围地面/载具"],
 		["char_sheet", "角色总览"],
 		["armor_layers", "装备层级"],
+		["vehicle_hud", "载具仪表盘"],
 	]
 	for ms in mod_specs:
 		var wid: String = ms[0]
@@ -1391,6 +1557,31 @@ func _build_window_hub() -> void:
 			_show_feedback(true, "已切换窗口主题：%s" % pname))
 		preset_row.add_child(pb)
 
+	# --- Section 4: Combat Floating Damage & Monster HP Bar Display Mode ---
+	var hdr4 := Label.new()
+	hdr4.text = "四、战斗表现与怪物血条显示模式（受击自由飘字 + 现代化平滑扣血条）"
+	hdr4.add_theme_font_override("font", VUI.interface_font_medium())
+	hdr4.add_theme_font_size_override("font_size", VUI.FONT_SIZE_BODY)
+	hdr4.add_theme_color_override("font_color", COL_YELLOW)
+	body.add_child(hdr4)
+
+	var hp_row := HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 5)
+	body.add_child(hp_row)
+	for raw_hm in VUI.HP_BAR_MODES:
+		var m_id: String = str(raw_hm[0])
+		var m_lbl: String = str(raw_hm[1])
+		var hb := _make_ccb_btn(m_lbl, COL_TEXT)
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.pressed.connect(func():
+			VUI.set_hp_bar_mode(m_id, _user_dir)
+			_sync_hp_mode_buttons()
+			ui_theme_changed.emit()
+			_show_feedback(true, "怪物血条显示已切换：%s" % m_lbl))
+		hp_row.add_child(hb)
+		_hub_hp_mode_btns[m_id] = hb
+	_sync_hp_mode_buttons()
+
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 6)
 	root.add_child(foot)
@@ -1457,6 +1648,7 @@ func _build_taskbar() -> void:
 		["ground", "地面"],
 		["char_sheet", "角色"],
 		["armor_layers", "层级"],
+		["vehicle_hud", "载具"],
 	]
 	for sp in specs:
 		var wid: String = sp[0]
@@ -1614,6 +1806,9 @@ func apply_theme_colors() -> void:
 	if _ground_tray != null:
 		_ground_tray.apply_theme_colors()
 	_style_ctx_panel()
+	_sync_hp_mode_buttons()
+	if _vehicle_canvas != null:
+		_vehicle_canvas.queue_redraw()
 	if _detail_icon_ctrl != null:
 		_detail_icon_ctrl.queue_redraw()
 	if _taskbar_panel != null:
@@ -1969,8 +2164,20 @@ func _draw_attrs_canvas() -> void:
 	_attrs_canvas.draw_string(_ui_font, Vector2(4, y), "手持: %s" % _attrs_wield_name, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 8, 11, COL_YELLOW)
 	y += lh
 
-	# Row 5: Martial Arts Style
-	_attrs_canvas.draw_string(_ui_font, Vector2(4, y), "流派: %s" % str(h.get("style", "无流派")), HORIZONTAL_ALIGNMENT_LEFT, sz.x - 8, 11, COL_TEXT)
+	# Row 5: Martial Arts Style (or compact vehicle telemetry while driving!)
+	var veh_raw = h.get("vehicle", {})
+	if veh_raw is Dictionary and bool((veh_raw as Dictionary).get("active", false)):
+		var vd: Dictionary = veh_raw
+		var vspd := int(vd.get("speed", 0))
+		var vcr := int(vd.get("cruise", 0))
+		var vunit := str(vd.get("unit", "km/h"))
+		var vskid := bool(vd.get("skidding", false))
+		var vcol := COL_RED if vskid else (COL_YELLOW if int(vd.get("strain_pct", 0)) > 0 else COL_CYAN)
+		var skid_s := " [打滑!]" if vskid else ""
+		_attrs_canvas.draw_string(_ui_font, Vector2(4, y), "车速: %d%s (巡航:%d)%s" % [vspd, vunit, vcr, skid_s],
+			HORIZONTAL_ALIGNMENT_LEFT, sz.x - 8, 11, vcol)
+	else:
+		_attrs_canvas.draw_string(_ui_font, Vector2(4, y), "流派: %s" % str(h.get("style", "无流派")), HORIZONTAL_ALIGNMENT_LEFT, sz.x - 8, 11, COL_TEXT)
 	y += lh
 
 	# Row 6: Weight & Volume summary
@@ -3164,7 +3371,8 @@ func _default_layout_dict() -> Dictionary:
 		"item_detail":  {"x": 268.0, "y": 64.0, "w": 386.0, "h": 446.0, "open": false, "collapsed": false, "locked": false},
 		"char_sheet":   {"x": 268.0, "y": 48.0, "w": 412.0, "h": 468.0, "open": false, "collapsed": false, "locked": false},
 		"armor_layers": {"x": 456.0, "y": 96.0, "w": 420.0, "h": 420.0, "open": false, "collapsed": false, "locked": false},
-		"window_hub":   {"x": clampf((vw - 560.0) * 0.5, 40.0, maxf(40.0, vw - 560.0)), "y": 44.0, "w": 560.0, "h": 490.0, "open": false, "collapsed": false, "locked": false},
+		"vehicle_hud":  {"x": clampf((vw - 324.0) * 0.5, 260.0, maxf(260.0, vw - 332.0)), "y": maxf(8.0, vh - 146.0), "w": 324.0, "h": 138.0, "open": false, "collapsed": false, "locked": false},
+		"window_hub":   {"x": clampf((vw - 560.0) * 0.5, 40.0, maxf(40.0, vw - 560.0)), "y": 44.0, "w": 560.0, "h": 540.0, "open": false, "collapsed": false, "locked": false},
 	}
 
 

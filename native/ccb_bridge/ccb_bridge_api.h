@@ -75,10 +75,12 @@ extern "C" {
 #define CCB_LIGHT_SHRUB       6u
 #define CCB_LIGHT_FURNITURE   7u
 
-// Path point kinds (auto-move route & mouse destination preview)
+// Path point kinds (auto-move route, mouse destination preview, and ranged/throw aiming trajectory)
 #define CCB_PATH_AUTOMOVE     1u
 #define CCB_PATH_PREVIEW      2u
 #define CCB_PATH_DESTINATION  3u
+#define CCB_PATH_AIM          4u
+#define CCB_PATH_AIM_TARGET   5u
 
 // Overlay sub-kinds encoded in CcbWorldTile::overlay_kind
 #define CCB_OV_NONE           0u
@@ -365,6 +367,8 @@ typedef struct CcbWorldCreature {
     uint16_t sprite_str;
     uint8_t  flags;
     uint8_t  hp_pct;
+    int32_t  hp_cur;
+    int32_t  hp_max;
     uint16_t wield_str;
     uint16_t worn_str[4];
 } CcbWorldCreature;

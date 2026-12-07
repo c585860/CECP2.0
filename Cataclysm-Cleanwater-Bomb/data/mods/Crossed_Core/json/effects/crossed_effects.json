@@ -1,0 +1,576 @@
+[
+  {
+    "id": "fd_crossed_blood",
+    "type": "field_type",
+    "intensity_levels": [
+      {
+        "name": "高危感染血点",
+        "color": "light_red",
+        "sym": ","
+      },
+      {
+        "name": "高危感染血迹",
+        "color": "red",
+        "sym": ";"
+      },
+      {
+        "name": "高危感染血泊",
+        "color": "red",
+        "sym": "#"
+      }
+    ],
+    "description_affix": "covered_in",
+    "underwater_age_speedup": "20 minutes",
+    "decay_amount_factor": 2,
+    "is_splattering": true,
+    "half_life": "12 hours",
+    "phase": "liquid",
+    "accelerated_decay": true,
+    "display_field": true
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_s1_surface",
+    "name": [
+      "体液表皮暴露（黄金洗消期）"
+    ],
+    "desc": [
+      "感染体液沾在了你的外露皮肤或面周！必须在 30 秒内用清水、漂白剂或便携洗消套件彻底冲洗，否则极可能渗入黏膜或微创口！"
+    ],
+    "apply_message": "滚烫腥臭的感染体液溅到了你的皮肤上！立刻洗消！",
+    "remove_message": "皮肤表面的高危体液已被彻底冲净，暂时脱离表皮暴露风险。",
+    "max_intensity": 3,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "per_mod": [
+        -1
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_s2_incubating",
+    "name": [
+      "血十字潜伏期"
+    ],
+    "desc": [
+      "高危体液已突破防线进入体内。你的心跳加速，创口或眼眶隐隐灼痛，一切已经无法逆转。"
+    ],
+    "apply_message": "一股刺骨的灼热从接触部位直冲大脑……你清楚这意味着什么。",
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "pain_min": [
+        1
+      ],
+      "pain_max": [
+        3
+      ],
+      "pain_chance": [
+        8
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_s3_prodrome",
+    "name": [
+      "血十字前驱症状"
+    ],
+    "desc": [
+      "高热、剧烈偏头痛、冷汗与突如其来的暴虐冲动席卷全身。你的视野边缘开始发红颤抖。"
+    ],
+    "apply_message": "高热与剧痛炸裂在太阳穴，耳畔仿佛响起扭曲的笑声……",
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "str_mod": [
+        1
+      ],
+      "dex_mod": [
+        -2
+      ],
+      "int_mod": [
+        -3
+      ],
+      "per_mod": [
+        -2
+      ],
+      "speed_mod": [
+        -8
+      ],
+      "pain_min": [
+        2
+      ],
+      "pain_max": [
+        6
+      ],
+      "pain_chance": [
+        4
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_s4_rash",
+    "name": [
+      "血十字疹浮现（终末期）"
+    ],
+    "desc": [
+      "你的额头与鼻梁已浮现暗红十字状皮疹！理智正在逐秒崩塌，精密操作与正常对话已彻底丧失。"
+    ],
+    "apply_message": "滚烫的皮疹沿鼻梁与眉骨暴起成一道暗红十字——你的理智正在瓦解！",
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "str_mod": [
+        2
+      ],
+      "dex_mod": [
+        -3
+      ],
+      "int_mod": [
+        -6
+      ],
+      "per_mod": [
+        -4
+      ],
+      "speed_mod": [
+        -12
+      ],
+      "pain_min": [
+        4
+      ],
+      "pain_max": [
+        10
+      ],
+      "pain_chance": [
+        2
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_visor_blood",
+    "name": [
+      "镜片血污遮蔽",
+      "镜片严重血污",
+      "镜片彻底糊死"
+    ],
+    "desc": [
+      "护目镜或防溅面屏溅上了感染血点，略微干扰瞄准与观察，建议尽快用擦镜布清理。",
+      "大量浓稠血迹糊在镜片上，视野与远程精准度显著下降！",
+      "你的面屏几乎被暗红血浆糊死，必须立刻戴手套用干净擦镜布擦拭！"
+    ],
+    "apply_message": "哗！感染血液溅在了你的面屏/护目镜上，视野一片猩红！",
+    "remove_message": "你将镜片上的血污擦拭干净，视野恢复清晰。",
+    "max_intensity": 3,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "per_mod": [
+        -1
+      ],
+      "dex_mod": [
+        -1
+      ]
+    },
+    "scaling_mods": {
+      "per_mod": [
+        -1.5
+      ],
+      "dex_mod": [
+        -0.8
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_ppe_heat",
+    "name": [
+      "防化闷热",
+      "防化热应激",
+      "严重中暑虚脱"
+    ],
+    "desc": [
+      "密闭防化服阻碍散热，汗水浸透内衣，持续剧烈战斗会迅速透支体力。",
+      "核心体温飙升、视线发晕，必须尽快撤至安全处脱卸外层防化服散热补水！",
+      "严重防化热衰竭！呼吸急促、动作迟缓，随时可能虚脱倒地！"
+    ],
+    "apply_message": "密闭防化服内闷热难耐，汗水顺着额头淌进眼眶。",
+    "remove_message": "你的体温逐渐回落，闷热感消退。",
+    "max_intensity": 3,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "speed_mod": [
+        -4
+      ]
+    },
+    "scaling_mods": {
+      "speed_mod": [
+        -7
+      ],
+      "str_mod": [
+        -1
+      ],
+      "dex_mod": [
+        -1
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_gear_tainted",
+    "name": [
+      "外层装备沾染感染血"
+    ],
+    "desc": [
+      "你的外层护具或衣物沾染了新鲜的血十字体液。进食、包扎或未戴手套徒手脱衣都会引发二次暴露！请尽快洗消或安全脱卸。"
+    ],
+    "apply_message": "警告：你的外层装备沾染了新鲜感染体液！",
+    "remove_message": "外层装备上的感染血迹已清理完毕。",
+    "max_intensity": 3,
+    "rating": "bad",
+    "show_in_info": true
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_adrenaline",
+    "name": [
+      "战斗肾上腺素飙升"
+    ],
+    "desc": [
+      "生死一线的求生本能压制了痛觉与恐惧，冲刺与反应短时提升，但脱战后将迎来剧烈应激跌落。"
+    ],
+    "apply_message": "肾上腺素瞬间冲上大脑，心跳如雷，感官极度敏锐！",
+    "max_intensity": 1,
+    "rating": "good",
+    "show_in_info": true,
+    "base_mods": {
+      "speed_mod": [
+        12
+      ],
+      "str_mod": [
+        1
+      ],
+      "per_mod": [
+        1
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_asd_crash",
+    "name": [
+      "急性应激跌落"
+    ],
+    "desc": [
+      "肾上腺素退去后的剧烈生理反噬：双手发抖、恶心反胃、装弹与瞄准变慢。"
+    ],
+    "apply_message": "肾上腺素退潮，你的双手止不住地颤抖，胃里一阵翻江倒海。",
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "dex_mod": [
+        -2
+      ],
+      "per_mod": [
+        -1
+      ],
+      "speed_mod": [
+        -6
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_panic",
+    "name": [
+      "精神紧绷",
+      "孤立恐慌",
+      "风声鹤唳"
+    ],
+    "desc": [
+      "高度警惕让你难以彻底放松。",
+      "持续的高压与孤立感让你心神不宁，手部微微发抖。",
+      "极度恐慌！黑夜中任何风吹草动都像窗外的窃笑与刮擦声，请尽快回到洁净安全屋进食、听音乐或与可信同伴交谈以稳定心神。"
+    ],
+    "max_intensity": 3,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "per_mod": [
+        -1
+      ]
+    },
+    "scaling_mods": {
+      "dex_mod": [
+        -1
+      ],
+      "int_mod": [
+        -1
+      ],
+      "speed_mod": [
+        -3
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_frenzy",
+    "name": [
+      "血十字癫狂失控"
+    ],
+    "desc": [
+      "克制彻底崩塌！该血十字陷入狂笑盲冲状态，放弃冷静战术协作，甚至可能攻击身边同伴。"
+    ],
+    "max_intensity": 1,
+    "rating": "mixed",
+    "show_in_info": false,
+    "base_mods": {
+      "speed_mod": [
+        15
+      ],
+      "dodge_mod": [
+        -2
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_pepper_blind",
+    "name": [
+      "辣椒喷雾致盲"
+    ],
+    "desc": [
+      "高浓度辣椒素灼烧眼鼻，视野严重受阻并诱发失控狂躁。"
+    ],
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": true,
+    "base_mods": {
+      "speed_mod": [
+        -18
+      ],
+      "per_mod": [
+        -6
+      ],
+      "dex_mod": [
+        -4
+      ]
+    }
+  },
+  {
+    "type": "effect_type",
+    "id": "eff_crossed_civ_infected",
+    "name": [
+      "体液暴露转化中"
+    ],
+    "desc": [
+      "该平民已被血十字感染体液命中，即将暴起十字疹并彻底失控！"
+    ],
+    "max_intensity": 1,
+    "rating": "bad",
+    "show_in_info": false,
+    "base_mods": {
+      "speed_mod": [
+        -15
+      ]
+    }
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_CIVILIAN_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_frantic",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_RUNNER_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_runner",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_COP_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_gunman",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_MILITIA_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_breacher",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_RIFLEMAN_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_rifleman",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_MG_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_heavy_mg",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  },
+  {
+    "type": "effect_on_condition",
+    "id": "EOC_CROSSED_SNIPER_TURN",
+    "condition": {
+      "or": [
+        {
+          "npc_has_effect": "eff_crossed_civ_infected"
+        },
+        {
+          "and": [
+            "has_alpha",
+            {
+              "u_has_species": "CROSSED"
+            }
+          ]
+        }
+      ]
+    },
+    "effect": [
+      {
+        "npc_spawn_monster": "mon_crossed_sniper",
+        "real_count": 1,
+        "min_radius": 0,
+        "max_radius": 1
+      }
+    ]
+  }
+]

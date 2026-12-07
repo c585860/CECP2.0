@@ -55,6 +55,7 @@
 #include "faction.h"
 #include "field.h"
 #include "field_type.h"
+#include "tactical_ai_core.hpp"
 #include "finite_water.h"
 #include "flag.h"
 #include "flat_set.h"  // IWYU pragma: keep // iwyu is being silly here
@@ -1012,11 +1013,18 @@ void npc::assess_danger()
 
     // find our Character friends and enemies
     const bool clairvoyant = clairvoyance();
-    for( const npc &guy : g->all_npcs() ) {
+    const tactical_ai::SpatialCreatureIndex &spatial = tactical_ai::SpatialCreatureIndex::for_turn( here );
+    static std::vector<const npc *> nearby_npcs_buf;
+    static std::vector<const monster *> nearby_mons_buf;
+    const tripoint_bub_ms my_bub = pos_bub( here );
+    const int query_rad = clairvoyant ? 140 : MAX_VIEW_DISTANCE;
+    spatial.query_npcs( my_bub, query_rad, nearby_npcs_buf );
+    for( const npc *guy_ptr : nearby_npcs_buf ) {
+        const npc &guy = *guy_ptr;
         if( &guy == this || &guy == leader ) {
             continue;
         }
-        if( !clairvoyant && !here.has_potential_los( pos_bub(), guy.pos_bub() ) ) {
+        if( !clairvoyant && !here.has_potential_los( my_bub, guy.pos_bub( here ) ) ) {
             continue;
         }
 
@@ -1036,8 +1044,10 @@ void npc::assess_danger()
         ai_cache.hostile_guys.emplace_back( g->shared_from( player_character ) );
     }
 
-    for( const monster &critter : g->all_monsters() ) {
-        if( !clairvoyant && !here.has_potential_los( pos_bub(), critter.pos_bub() ) ) {
+    spatial.query_monsters( my_bub, query_rad, nearby_mons_buf );
+    for( const monster *critter_ptr : nearby_mons_buf ) {
+        const monster &critter = *critter_ptr;
+        if( !clairvoyant && !here.has_potential_los( my_bub, critter.pos_bub( here ) ) ) {
             continue;
         }
         Creature::Attitude att = critter.attitude_to( *this );
@@ -1825,6 +1835,24 @@ void npc::move()
         if( escape_dir != pos_bub() ) {
             move_to( escape_dir );
             return;
+        }
+    }
+
+    // Refactored modular tactical decision tree:
+    //   1. Real vanilla vehicle driving, 3-tile avoidance & synchronized whole-crew dismount
+    //   2. Escalating perimeter warning + biohazard PPE / tainted-blood quarantine
+    //   3. Purposeful blueprint fortification (Engineer builds while riflemen cover)
+    //   4. Dedicated firing posts, wedge formation march & bounding overwatch assault
+    if( tactical_ai::tick_npc_decision_tree( *this, get_map(), ai_cache.danger ) ) {
+        return;
+    }
+
+    // SquadBlackboard focus-fire override (O(1) nullptr for all vanilla core pack NPCs):
+    // Locks entire squad onto the Commander's designated high-priority threat unless in point-blank melee!
+    if( Creature *squad_focus = tactical_ai::get_squad_focus_target( *this, get_map() ) ) {
+        if( target == nullptr || rl_dist( pos_bub(), target->pos_bub() ) > 2 ) {
+            ai_cache.target = g->shared_from( *squad_focus );
+            target = squad_focus;
         }
     }
 

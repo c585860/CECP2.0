@@ -1,0 +1,1355 @@
+[
+  {
+    "type": "overmap_terrain",
+    "id": [
+      "crossed_human_city_nw",
+      "crossed_human_city_ne",
+      "crossed_human_city_sw",
+      "crossed_human_city_se"
+    ],
+    "name": "苍穹堡垒·人类高墙封锁城邦",
+    "vision_levels": "large_building",
+    "sym": "H",
+    "color": "light_green",
+    "see_cost": "full_high",
+    "flags": [
+      "SOURCE_PEOPLE"
+    ]
+  },
+  {
+    "type": "overmap_terrain",
+    "id": [
+      "crossed_warlord_city_nw",
+      "crossed_warlord_city_ne",
+      "crossed_warlord_city_sw",
+      "crossed_warlord_city_se"
+    ],
+    "name": "猩红铁砧·超智血十字战争巢城",
+    "vision_levels": "large_building",
+    "sym": "C",
+    "color": "light_red",
+    "see_cost": "full_high",
+    "flags": [
+      "SOURCE_PEOPLE"
+    ]
+  },
+  {
+    "type": "overmap_special",
+    "id": "Crossed_Human_City_State",
+    "overmaps": [
+      {
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "overmap": "crossed_human_city_nw_north"
+      },
+      {
+        "point": [
+          1,
+          0,
+          0
+        ],
+        "overmap": "crossed_human_city_ne_north"
+      },
+      {
+        "point": [
+          0,
+          1,
+          0
+        ],
+        "overmap": "crossed_human_city_sw_north"
+      },
+      {
+        "point": [
+          1,
+          1,
+          0
+        ],
+        "overmap": "crossed_human_city_se_north"
+      },
+      {
+        "point": [
+          0,
+          2,
+          0
+        ],
+        "locations": [
+          "land",
+          "road"
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "point": [
+          0,
+          2,
+          0
+        ],
+        "terrain": "road",
+        "connection": "local_road",
+        "from": [
+          0,
+          1,
+          0
+        ]
+      }
+    ],
+    "locations": [
+      "land"
+    ],
+    "city_distance": [
+      3,
+      22
+    ],
+    "occurrences": [
+      1,
+      2
+    ],
+    "flags": [
+      "CLASSIC",
+      "MAN_MADE"
+    ]
+  },
+  {
+    "type": "overmap_special",
+    "id": "Crossed_Warlord_Citadel",
+    "overmaps": [
+      {
+        "point": [
+          0,
+          0,
+          0
+        ],
+        "overmap": "crossed_warlord_city_nw_north"
+      },
+      {
+        "point": [
+          1,
+          0,
+          0
+        ],
+        "overmap": "crossed_warlord_city_ne_north"
+      },
+      {
+        "point": [
+          0,
+          1,
+          0
+        ],
+        "overmap": "crossed_warlord_city_sw_north"
+      },
+      {
+        "point": [
+          1,
+          1,
+          0
+        ],
+        "overmap": "crossed_warlord_city_se_north"
+      },
+      {
+        "point": [
+          0,
+          2,
+          0
+        ],
+        "locations": [
+          "land",
+          "road"
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "point": [
+          0,
+          2,
+          0
+        ],
+        "terrain": "road",
+        "connection": "local_road",
+        "from": [
+          0,
+          1,
+          0
+        ]
+      }
+    ],
+    "locations": [
+      "land"
+    ],
+    "city_distance": [
+      4,
+      26
+    ],
+    "occurrences": [
+      1,
+      2
+    ],
+    "flags": [
+      "CLASSIC",
+      "MAN_MADE"
+    ]
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_human_city_nw"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "wwwwwwwwwwwwwwwwwwwwwwww",
+        "w###G###################",
+        "w######---cc----------T-",
+        "w##s.s#-----------------",
+        "wG#...+-----------------",
+        "w##...#-----------------",
+        "w######-----------------",
+        "w#----------------------",
+        "w#MMMMMMM---------------",
+        "w#Mrr.llM---------------",
+        "w#M.....M---------------",
+        "w#MW....M---------------",
+        "w#M.....D---------------",
+        "w#MW....M---------------",
+        "w#M.....M---------------",
+        "w#Mcc.ccM---------------",
+        "w#MMMMMMM---------------",
+        "w#----------------------",
+        "w#----------------------",
+        "w#----------------------",
+        "w#----------------------",
+        "w#----------------------",
+        "w#----------------------",
+        "w#----------------------"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier"
+      },
+      "place_vehicles": [
+        {
+          "vehicle": "humvee",
+          "x": 15,
+          "y": 7,
+          "fuel": 85,
+          "status": 0,
+          "rotation": 90
+        },
+        {
+          "vehicle": "military_cargo_truck",
+          "x": 16,
+          "y": 14,
+          "fuel": 85,
+          "status": 0,
+          "rotation": 180
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 4,
+          "y": 4
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 11,
+          "y": 11
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_guard_sniper",
+          "x": 3,
+          "y": 4
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "cop_gear",
+          "chance": 95,
+          "repeat": [
+            2,
+            4
+          ]
+        },
+        "l": {
+          "item": "cop_gear",
+          "chance": 85,
+          "repeat": [
+            1,
+            3
+          ]
+        },
+        "c": {
+          "item": "shelter",
+          "chance": 85,
+          "repeat": [
+            1,
+            3
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_human_city_ne"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "wwwwwwwwwwwwwwwwwwwwwwww",
+        "###################G###w",
+        "-----------------######w",
+        "-##########------#s.s##w",
+        "-#kk....ll#------+...#Gw",
+        "-#........#------#...##w",
+        "-#........#------######w",
+        "-#..tttt..#-----------#w",
+        "-#..tttt..#-###########w",
+        "-#..tttt..#-#BLBLBLBL##w",
+        "-#........#-#LLLLLLLL##w",
+        "-#........#-#LLLLLLLT##w",
+        "-#V......c#-#BLBLLLLL##w",
+        "-#........#-#LLLLLLLc##w",
+        "-#h......h#-#LLLLLLLc##w",
+        "-#........#-#CLLLLLLL##w",
+        "-##G#DD#G##-####++#####w",
+        "----------------------#w",
+        "----------------------#w",
+        "----------------------#w",
+        "----------------------#w",
+        "----------------------#w",
+        "----------------------#w",
+        "----------------------#w"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier"
+      },
+      "place_npcs": [
+        {
+          "class": "npc_crossed_leader_colonel",
+          "x": 6,
+          "y": 11
+        },
+        {
+          "class": "npc_crossed_checkpoint_officer",
+          "x": 4,
+          "y": 11
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 8,
+          "y": 11
+        },
+        {
+          "class": "npc_crossed_companion_lin",
+          "x": 16,
+          "y": 13
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_guard_sniper",
+          "x": 19,
+          "y": 4
+        },
+        {
+          "monster": "mon_crossed_medic_flee",
+          "x": 18,
+          "y": 13
+        }
+      ],
+      "items": {
+        "c": {
+          "item": "hospital_lab",
+          "chance": 95,
+          "repeat": [
+            2,
+            4
+          ]
+        },
+        "l": {
+          "item": "cop_gear",
+          "chance": 85,
+          "repeat": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_human_city_sw"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "w#----------------------",
+        "w#----------------------",
+        "w########---------------",
+        "w##m.m.m#---------------",
+        "w##.....#---------------",
+        "w##.....#---------------",
+        "w##m.m..#---------------",
+        "w##.....+---------------",
+        "w##.....#---------------",
+        "w##.....#---------------",
+        "w##.....#---------------",
+        "w##ll.Vt#---------------",
+        "w##.....#--------sss----",
+        "w########---------------",
+        "w#------##gDDg##--------",
+        "w#------#------####+###-",
+        "w######-#------##.....#-",
+        "w##...#-#T----T##...c.#-",
+        "wG#...+-#------G#.....#-",
+        "w##s.s#-#C----C##s...s#-",
+        "w##...#-#------##.....#-",
+        "w######-#------########-",
+        "w###G#####gggg####G#G###",
+        "wwwwwwww--------wwwwwwww"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier"
+      },
+      "place_traps": [
+        {
+          "trap": "tr_caltrops",
+          "x": 7,
+          "y": 23
+        },
+        {
+          "trap": "tr_caltrops",
+          "x": 8,
+          "y": 23
+        },
+        {
+          "trap": "tr_caltrops",
+          "x": 15,
+          "y": 23
+        },
+        {
+          "trap": "tr_caltrops",
+          "x": 16,
+          "y": 23
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_checkpoint_officer",
+          "x": 10,
+          "y": 17
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 13,
+          "y": 17
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 18,
+          "y": 18
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 4,
+          "y": 18
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_guard_mg",
+          "x": 18,
+          "y": 16
+        },
+        {
+          "monster": "mon_crossed_guard_rifle",
+          "x": 11,
+          "y": 11
+        }
+      ],
+      "items": {
+        "c": {
+          "item": "cop_gear",
+          "chance": 85,
+          "repeat": [
+            1,
+            2
+          ]
+        },
+        "l": {
+          "item": "shelter",
+          "chance": 80,
+          "repeat": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_human_city_se"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "----------------------#w",
+        "----------------------#w",
+        "------------###########w",
+        "-----T------#........##w",
+        "---h----h---#.C..rrr.##w",
+        "------------#.C......##w",
+        "-----FF-----+........##w",
+        "------------+....rrr.##w",
+        "---h----h---#.C......##w",
+        "------------#.C......##w",
+        "------------#....cc.c##w",
+        "------------#........##w",
+        "------------###########w",
+        "----------------------#w",
+        "-######++#######------#w",
+        "-#.............#------#w",
+        "-#m.m.m...m.m.m#-######w",
+        "-#......V......#-#...##w",
+        "-#.............#-+...#Gw",
+        "-#m.m.m.t.m.m.m#-#s.s##w",
+        "-#.............#-#...##w",
+        "-###############-######w",
+        "###################G###w",
+        "wwwwwwwwwwwwwwwwwwwwwwww"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier"
+      },
+      "place_fields": [
+        {
+          "field": "fd_fire",
+          "x": 5,
+          "y": 6,
+          "intensity": 1
+        },
+        {
+          "field": "fd_fire",
+          "x": 6,
+          "y": 6,
+          "intensity": 1
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_quartermaster",
+          "x": 15,
+          "y": 6
+        },
+        {
+          "class": "npc_crossed_leader_warden",
+          "x": 8,
+          "y": 8
+        },
+        {
+          "class": "npc_crossed_convoy_soldier",
+          "x": 19,
+          "y": 18
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_civilian",
+          "x": 4,
+          "y": 17
+        },
+        {
+          "monster": "mon_crossed_shopper",
+          "x": 7,
+          "y": 17
+        },
+        {
+          "monster": "mon_crossed_civilian",
+          "x": 11,
+          "y": 17
+        },
+        {
+          "monster": "mon_crossed_militia",
+          "x": 6,
+          "y": 10
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "shelter",
+          "chance": 95,
+          "repeat": [
+            2,
+            4
+          ]
+        },
+        "c": {
+          "item": "hospital_lab",
+          "chance": 85,
+          "repeat": [
+            1,
+            3
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_warlord_city_nw"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "wwwwwwwwwwwwwwwwwwwwwwww",
+        "wPPPGPPPPPPPPPPPPPPPPPPP",
+        "wPMMMMM-----------------",
+        "wPM...M---------------F-",
+        "wPM.b.+-----------------",
+        "wPM...M-----------------",
+        "wPMMMMM-----------------",
+        "wP----------------------",
+        "wPMMMMMMM---------------",
+        "wPMWW.rrM---------------",
+        "wPM.....M---------------",
+        "wPM.....M---------------",
+        "wPM.....+---------------",
+        "wPM.....M---------------",
+        "wPMcc.llM---------------",
+        "wPM.....M---------------",
+        "wPMMMMMMM---------------",
+        "wP----------------------",
+        "wP----------------------",
+        "wP----------------------",
+        "wP----------------------",
+        "wP----------------------",
+        "wP----------------------",
+        "wP----------------------"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement",
+        "P": "t_palisade",
+        "b": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier",
+        "b": "f_barricade_road"
+      },
+      "place_vehicles": [
+        {
+          "vehicle": "pickup",
+          "x": 15,
+          "y": 6,
+          "fuel": 85,
+          "status": 0,
+          "rotation": 0
+        },
+        {
+          "vehicle": "suv",
+          "x": 16,
+          "y": 13,
+          "fuel": 85,
+          "status": 0,
+          "rotation": 180
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_raider_driver",
+          "x": 11,
+          "y": 9
+        },
+        {
+          "class": "npc_crossed_raider_gunner",
+          "x": 11,
+          "y": 12
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_sniper",
+          "x": 4,
+          "y": 4
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "cop_gear",
+          "chance": 90,
+          "repeat": [
+            1,
+            3
+          ]
+        },
+        "c": {
+          "item": "shelter",
+          "chance": 85,
+          "repeat": [
+            1,
+            3
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_warlord_city_ne"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "wwwwwwwwwwwwwwwwwwwwwwww",
+        "PPPPPPPPPPPPPPPPPPPGPPPw",
+        "-----------------MMMMMPw",
+        "-####################MPw",
+        "-#...........M......#MPw",
+        "-#...........M.rr.c.#MPw",
+        "-#..F.....F..M......#MPw",
+        "-#...........M.rr.c.#-Pw",
+        "-#....ttt....M......#-Pw",
+        "-#...........D......#-Pw",
+        "-#...........M......#-Pw",
+        "-#...........M.rr.c.#-Pw",
+        "-#..b.....b..M......#-Pw",
+        "-#...........M.rr.c.#-Pw",
+        "-#...........M......#-Pw",
+        "-#...........M......#-Pw",
+        "-###G####DD####G#####-Pw",
+        "----------------------Pw",
+        "----------------------Pw",
+        "----------------------Pw",
+        "----------------------Pw",
+        "----------------------Pw",
+        "----------------------Pw",
+        "----------------------Pw"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement",
+        "P": "t_palisade",
+        "b": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier",
+        "b": "f_barricade_road"
+      },
+      "place_fields": [
+        {
+          "field": "fd_fire",
+          "x": 4,
+          "y": 6,
+          "intensity": 1
+        },
+        {
+          "field": "fd_fire",
+          "x": 10,
+          "y": 6,
+          "intensity": 1
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_warlord_smokey",
+          "x": 7,
+          "y": 10
+        },
+        {
+          "class": "npc_crossed_raider_leader",
+          "x": 5,
+          "y": 11
+        },
+        {
+          "class": "npc_crossed_raider_gunner",
+          "x": 9,
+          "y": 11
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_alpha",
+          "x": 7,
+          "y": 6
+        },
+        {
+          "monster": "mon_crossed_heavy_mg",
+          "x": 6,
+          "y": 14
+        },
+        {
+          "monster": "mon_crossed_grenadier",
+          "x": 10,
+          "y": 14
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "cop_gear",
+          "chance": 95,
+          "repeat": [
+            3,
+            5
+          ]
+        },
+        "c": {
+          "item": "hospital_lab",
+          "chance": 90,
+          "repeat": [
+            2,
+            4
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_warlord_city_sw"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "wP----------------------",
+        "wP----------------------",
+        "wPMMMMMMM---------------",
+        "wPM.....M---------------",
+        "wPMm.m..M---------------",
+        "wPM.....M---------------",
+        "wPM.....M---------------",
+        "wPM.....+---------------",
+        "wPM.....M---------------",
+        "wPMc..r.M---------------",
+        "wPM.....M---------------",
+        "wPM.....M---------------",
+        "wPMMMMMMM---------------",
+        "wP----------------------",
+        "wP------P------P--------",
+        "wP------PF----FPMMM+MMM-",
+        "wPMMMMM-P----bbPM.....M-",
+        "wPM...M-P------PM.....M-",
+        "wPM.b.+-P------GM.....M-",
+        "wPM...M-Pbb----PMb...bM-",
+        "wPM...M-P------PM.....M-",
+        "wPMMMMM-P------PMMMMMMM-",
+        "wPPPGPPPPPggggPPPPGPGPPP",
+        "wwwwwwww--------wwwwwwww"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement",
+        "P": "t_palisade",
+        "b": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier",
+        "b": "f_barricade_road"
+      },
+      "place_traps": [
+        {
+          "trap": "tr_spike_pit",
+          "x": 7,
+          "y": 23
+        },
+        {
+          "trap": "tr_spike_pit",
+          "x": 16,
+          "y": 23
+        },
+        {
+          "trap": "tr_beartrap",
+          "x": 11,
+          "y": 20
+        },
+        {
+          "trap": "tr_nailboard",
+          "x": 12,
+          "y": 18
+        }
+      ],
+      "place_fields": [
+        {
+          "field": "fd_fire",
+          "x": 9,
+          "y": 15,
+          "intensity": 1
+        },
+        {
+          "field": "fd_fire",
+          "x": 14,
+          "y": 15,
+          "intensity": 1
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_raider_driver",
+          "x": 11,
+          "y": 12
+        },
+        {
+          "class": "npc_crossed_raider_gunner",
+          "x": 18,
+          "y": 18
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_rpg",
+          "x": 4,
+          "y": 18
+        },
+        {
+          "monster": "mon_crossed_rifleman",
+          "x": 11,
+          "y": 16
+        },
+        {
+          "monster": "mon_crossed_arsonist",
+          "x": 18,
+          "y": 16
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "cop_gear",
+          "chance": 85,
+          "repeat": [
+            1,
+            2
+          ]
+        },
+        "c": {
+          "item": "shelter",
+          "chance": 80,
+          "repeat": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  {
+    "type": "mapgen",
+    "om_terrain": [
+      "crossed_warlord_city_se"
+    ],
+    "object": {
+      "fill_ter": "t_pavement",
+      "rows": [
+        "----------------------Pw",
+        "----------------------Pw",
+        "--------------MMMMMMMMPw",
+        "--------------M......MPw",
+        "---b------b---M.rr.c.MPw",
+        "--------------M......MPw",
+        "------FF------M.rr.c.MPw",
+        "--------------+......MPw",
+        "------FF------M......MPw",
+        "--------------M.rr.c.MPw",
+        "---b------b---M......MPw",
+        "--------------M......MPw",
+        "--------------MMMMMMMMPw",
+        "----------------------Pw",
+        "-MMMMMM++MMMMMMM------Pw",
+        "-M.............M------Pw",
+        "-Mm..m.....m..mM-MMMMMPw",
+        "-M.............M-M...MPw",
+        "-M......F......M-+.b.MPw",
+        "-Mc..c.....c..cM-M...MPw",
+        "-M.............M-M...MPw",
+        "-MMMMMMMMMMMMMMM-MMMMMPw",
+        "PPPPPPPPPPPPPPPPPPPGPPPw",
+        "wwwwwwwwwwwwwwwwwwwwwwww"
+      ],
+      "terrain": {
+        "-": "t_pavement",
+        ".": "t_concrete",
+        "L": "t_linoleum_white",
+        "#": "t_concrete_wall",
+        "M": "t_wall_metal",
+        "w": "t_fence_barbed",
+        "G": "t_window_boarded",
+        "+": "t_door_c",
+        "D": "t_door_metal_c",
+        "g": "t_chaingate_c",
+        "s": "t_concrete",
+        "r": "t_concrete",
+        "l": "t_concrete",
+        "W": "t_concrete",
+        "c": "t_concrete",
+        "T": "t_pavement",
+        "t": "t_concrete",
+        "k": "t_concrete",
+        "V": "t_concrete",
+        "h": "t_pavement",
+        "B": "t_linoleum_white",
+        "C": "t_concrete",
+        "m": "t_concrete",
+        "F": "t_pavement",
+        "P": "t_palisade",
+        "b": "t_pavement"
+      },
+      "furniture": {
+        "s": "f_sandbag_half",
+        "r": "f_rack",
+        "l": "f_locker",
+        "W": "f_workbench",
+        "c": "f_crate_c",
+        "T": "f_standing_tank",
+        "t": "f_table",
+        "k": "f_bookcase",
+        "V": "f_woodstove",
+        "h": "f_camp_chair",
+        "B": "f_bed",
+        "C": "f_counter",
+        "m": "f_makeshift_bed",
+        "F": "f_brazier",
+        "b": "f_barricade_road"
+      },
+      "place_fields": [
+        {
+          "field": "fd_fire",
+          "x": 6,
+          "y": 6,
+          "intensity": 1
+        },
+        {
+          "field": "fd_fire",
+          "x": 7,
+          "y": 6,
+          "intensity": 1
+        },
+        {
+          "field": "fd_fire",
+          "x": 8,
+          "y": 18,
+          "intensity": 1
+        }
+      ],
+      "place_npcs": [
+        {
+          "class": "npc_crossed_raider_gunner",
+          "x": 8,
+          "y": 10
+        },
+        {
+          "class": "npc_crossed_raider_driver",
+          "x": 19,
+          "y": 18
+        }
+      ],
+      "place_monster": [
+        {
+          "monster": "mon_crossed_breacher",
+          "x": 5,
+          "y": 17
+        },
+        {
+          "monster": "mon_crossed_rifleman",
+          "x": 11,
+          "y": 17
+        },
+        {
+          "monster": "mon_crossed_sniper",
+          "x": 19,
+          "y": 17
+        }
+      ],
+      "items": {
+        "r": {
+          "item": "shelter",
+          "chance": 90,
+          "repeat": [
+            2,
+            4
+          ]
+        },
+        "c": {
+          "item": "cop_gear",
+          "chance": 90,
+          "repeat": [
+            2,
+            3
+          ]
+        }
+      }
+    }
+  }
+]

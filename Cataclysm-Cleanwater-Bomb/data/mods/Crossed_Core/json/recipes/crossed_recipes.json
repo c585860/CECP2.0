@@ -1,0 +1,98 @@
+[
+  {
+    "type": "recipe",
+    "activity_level": "LIGHT_EXERCISE",
+    "result": "crossed_face_shield",
+    "category": "CC_ARMOR",
+    "subcategory": "CSC_ARMOR_HEAD",
+    "skill_used": "fabrication",
+    "difficulty": 1,
+    "time": "12 m",
+    "autolearn": true,
+    "components": [
+      [ [ "plastic_chunk", 3 ], [ "bottle_plastic", 2 ] ],
+      [ [ "duct_tape", 20 ] ],
+      [ [ "glasses_safety", 1 ], [ "goggles_swim", 1 ] ]
+    ]
+  },
+  {
+    "type": "recipe",
+    "activity_level": "MODERATE_EXERCISE",
+    "result": "crossed_riot_fork",
+    "category": "CC_WEAPON",
+    "subcategory": "CSC_WEAPON_PIERCING",
+    "skill_used": "fabrication",
+    "difficulty": 2,
+    "time": "25 m",
+    "autolearn": true,
+    "qualities": [ { "id": "HAMMER", "level": 1 } ],
+    "components": [
+      [ [ "pipe", 2 ] ],
+      [ [ "scrap", 4 ] ],
+      [ [ "duct_tape", 30 ], [ "string_36", 2 ] ]
+    ]
+  },
+  {
+    "type": "recipe",
+    "activity_level": "LIGHT_EXERCISE",
+    "result": "crossed_decon_kit",
+    "category": "CC_CHEM",
+    "subcategory": "CSC_CHEM_DRUGS",
+    "skill_used": "firstaid",
+    "difficulty": 1,
+    "time": "8 m",
+    "autolearn": true,
+    "components": [
+      [ [ "water_clean", 2 ] ],
+      [ [ "bleach", 1 ], [ "disinfectant", 1 ], [ "soap", 1 ] ],
+      [ [ "cotton_patchwork", 2 ], [ "bandages", 1 ] ]
+    ]
+  },
+  {
+    "type": "recipe",
+    "activity_level": "LIGHT_EXERCISE",
+    "result": "crossed_visor_cloth",
+    "category": "CC_OTHER",
+    "subcategory": "CSC_OTHER_TOOLS",
+    "skill_used": "tailor",
+    "difficulty": 0,
+    "time": "3 m",
+    "autolearn": true,
+    "components": [
+      [ [ "cotton_patchwork", 2 ], [ "sheet_cotton", 1 ] ],
+      [ [ "water_clean", 1 ], [ "disinfectant", 1 ] ]
+    ]
+  },
+  {
+    "type": "recipe",
+    "activity_level": "LIGHT_EXERCISE",
+    "result": "crossed_sonic_decoy",
+    "category": "CC_ELECTRONIC",
+    "subcategory": "CSC_ELECTRONIC_TOOLS",
+    "skill_used": "electronics",
+    "difficulty": 2,
+    "time": "15 m",
+    "autolearn": true,
+    "components": [
+      [ [ "two_way_radio", 1 ], [ "flashlight", 1 ] ],
+      [ [ "battery", 20 ] ],
+      [ [ "duct_tape", 15 ] ]
+    ]
+  },
+  {
+    "type": "recipe",
+    "activity_level": "MODERATE_EXERCISE",
+    "result": "crossed_kevlar_hazmat",
+    "category": "CC_ARMOR",
+    "subcategory": "CSC_ARMOR_SUIT",
+    "skill_used": "tailor",
+    "difficulty": 5,
+    "time": "90 m",
+    "autolearn": true,
+    "components": [
+      [ [ "hazmat_suit", 1 ], [ "crossed_cdc_hazmat", 1 ] ],
+      [ [ "armor_riot", 1 ] ],
+      [ [ "duct_tape", 80 ] ]
+    ]
+  }
+]

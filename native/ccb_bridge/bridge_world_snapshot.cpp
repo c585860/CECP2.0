@@ -2,6 +2,7 @@
 #include "bridge_adjacent_targets.hpp"
 
 #include "avatar.h"
+#include "bodypart.h"
 #include "calendar.h"
 #include "character.h"
 #include "color.h"
@@ -543,7 +544,8 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     out.header.daylight_level = g->natural_light_level(z);
     out.header.player_light = u.active_light();
     out.header.player_male = u.get_gender() ? 1 : 0;
-    const bool is_looking = (u.view_offset != tripoint_rel_ms::zero);
+    const tripoint_rel_ms eff_view_offset = u.view_offset - tripoint_rel_ms(g->driving_view_offset, 0);
+    const bool is_looking = (eff_view_offset != tripoint_rel_ms::zero);
     out.header.is_looking = is_looking ? 1 : 0;
     out.header.is_underground = (z < 0) ? 1 : 0;
     out.header.player_indoors = here.is_outside(player_pos) ? 0 : 1;
@@ -612,30 +614,69 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
     }
 
-    // Pre-index visible creatures in the viewport so transient hit/explosion overlays can classify cleanly
-    // and natural monster curses backgrounds (magenta/blue/purple/red mtype colors & status hilites) NEVER draw boxes!
+    // Single-pass creature & NPC scan: eliminates 3x redundant g->all_creatures() walks,
+    // duplicate pos_bub() / u.sees() / attitude() calls, and per-NPC vector allocations!
+    constexpr int MM_RAD = 60;
+    struct CachedCritter {
+        const Creature *ptr = nullptr;
+        const monster *mon = nullptr;
+        const npc *guy = nullptr;
+        tripoint_bub_ms cp;
+        bool is_player = false;
+        bool in_viewport = false;
+        bool in_minimap = false;
+        monster_attitude mon_att = MATT_IGNORE;
+    };
+    static std::vector<CachedCritter> cached_critters;
     static std::unordered_map<int64_t, uint32_t> critter_sym_at;
     static std::unordered_map<int64_t, uint32_t> critter_bg_at;
+    cached_critters.clear();
     critter_sym_at.clear();
     critter_bg_at.clear();
     for (const Creature &critter : g->all_creatures()) {
         const tripoint_bub_ms cp = critter.pos_bub(here);
         if (cp.z() != z) continue;
-        if (cp.x() < origin_x || cp.x() >= origin_x + width || cp.y() < origin_y || cp.y() >= origin_y + height) {
+        const bool in_vp = (cp.x() >= origin_x && cp.x() < origin_x + width &&
+                            cp.y() >= origin_y && cp.y() < origin_y + height);
+        const int dx_mm = cp.x() - player_pos.x();
+        const int dy_mm = cp.y() - player_pos.y();
+        const bool in_mm = (std::abs(dx_mm) <= MM_RAD && std::abs(dy_mm) <= MM_RAD);
+        if (!in_vp && !in_mm) continue;
+
+        const bool is_player = (&critter == &u);
+        const monster *mon = is_player ? nullptr : critter.as_monster();
+        const npc *guy = (is_player || mon != nullptr) ? nullptr : critter.as_npc();
+
+        if (in_vp) {
+            const int64_t key = (static_cast<int64_t>(cp.y()) << 32) | static_cast<uint32_t>(cp.x());
+            const std::string &sym_s = critter.symbol();
+            uint32_t sym_cp = '@';
+            if (!sym_s.empty()) {
+                sym_cp = static_cast<unsigned char>(sym_s[0]);
+            }
+            critter_sym_at[key] = sym_cp;
+            if (mon != nullptr) {
+                critter_bg_at[key] = nc_color_bg_rgba(mon->type->color);
+            } else {
+                critter_bg_at[key] = nc_color_bg_rgba(critter.symbol_color());
+            }
+        }
+
+        if (!is_player && !u.sees(here, critter)) {
             continue;
         }
-        const int64_t key = (static_cast<int64_t>(cp.y()) << 32) | static_cast<uint32_t>(cp.x());
-        const std::string &sym_s = critter.symbol();
-        uint32_t sym_cp = '@';
-        if (!sym_s.empty()) {
-            sym_cp = static_cast<unsigned char>(sym_s[0]);
+        CachedCritter cc{};
+        cc.ptr = &critter;
+        cc.mon = mon;
+        cc.guy = guy;
+        cc.cp = cp;
+        cc.is_player = is_player;
+        cc.in_viewport = in_vp;
+        cc.in_minimap = in_mm;
+        if (mon != nullptr) {
+            cc.mon_att = mon->attitude(&u);
         }
-        critter_sym_at[key] = sym_cp;
-        if (const monster *mon = critter.as_monster()) {
-            critter_bg_at[key] = nc_color_bg_rgba(mon->type->color);
-        } else {
-            critter_bg_at[key] = nc_color_bg_rgba(critter.symbol_color());
-        }
+        cached_critters.push_back(cc);
     }
 
     const auto &st = state();
@@ -652,6 +693,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     const uint32_t black_rgba = st.palette_rgba(0);
     const uint32_t z_marker_fg = nc_color_to_rgba(c_green_cyan);
     const uint32_t z_marker_bg = nc_color_bg_rgba(c_green_cyan);
+    std::vector<uint8_t> raw_has_bg(tile_count, 0);
 
     for (int ty = 0; ty < height; ++ty) {
         const int my = origin_y + ty;
@@ -804,8 +846,12 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                     // Unobscuring cursor arrows ↙↖↘↗
                     ov_kind = CCB_OV_CURSOR;
                 } else if (has_bg) {
+                    raw_has_bg[static_cast<size_t>(ty) * static_cast<size_t>(width) + static_cast<size_t>(tx)] = 1;
                     if (tc.codepoint == '~' && bg_g > bg_r + 30) {
                         ov_kind = CCB_OV_ZONE;
+                    } else if (tc.codepoint == 'X' && bg_g > 110) {
+                        // Must precede has_critter so ranged aiming directly at a monster registers CCB_OV_CURSOR!
+                        ov_kind = CCB_OV_CURSOR;
                     } else if (has_critter) {
                         // Creatures in CCB curses frequently use magenta/blue/green/white bg for status/attitude/tracking:
                         // NEVER draw a square OV_HIGHLIGHT box around monsters! Only flash genuine red/yellow combat hits
@@ -815,8 +861,6 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                         if (!is_natural_cbg && bg_r > 165 && bg_b < 60) {
                             ov_kind = CCB_OV_HIT_FLASH;
                         }
-                    } else if (tc.codepoint == 'X' && bg_g > 110) {
-                        ov_kind = CCB_OV_CURSOR;
                     } else {
                         // Exclude look-around center cursor tile (drawn cleanly via corner reticle) & ASCII ground-item hilite bg
                         const bool is_look_center = is_looking && (mx == center.x() && my == center.y());
@@ -1174,18 +1218,14 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
     }
 
-    // Creatures (Player + Visible Monsters + Visible NPCs)
+    // Creatures (Player + Visible Monsters + Visible NPCs) — reuses single-pass cached_critters
     out.creatures.clear();
-    for (const Creature &critter : g->all_creatures()) {
-        const tripoint_bub_ms cp = critter.pos_bub(here);
-        if (cp.z() != z) continue;
-        if (cp.x() < origin_x || cp.x() >= origin_x + width || cp.y() < origin_y || cp.y() >= origin_y + height) {
-            continue;
-        }
-        const bool is_player = (&critter == &u);
-        if (!is_player && !u.sees(here, critter)) {
-            continue;
-        }
+    static std::vector<const item *> npc_worn_buf;
+    for (const CachedCritter &cc : cached_critters) {
+        if (!cc.in_viewport) continue;
+        const Creature &critter = *cc.ptr;
+        const tripoint_bub_ms &cp = cc.cp;
+        const bool is_player = cc.is_player;
         CcbWorldCreature wc{};
         wc.x = cp.x();
         wc.y = cp.y();
@@ -1194,31 +1234,50 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             const bool is_m = u.get_gender();
             wc.flags = CCB_CRITTER_PLAYER | (is_m ? CCB_CRITTER_MALE : 0u);
             wc.sprite_str = intern.intern(is_m ? "player_male" : "player_female");
-            wc.hp_pct = 100;
-        } else if (const monster *mon = critter.as_monster()) {
-            const monster_attitude att = mon->attitude(&u);
+            int hp_cur = 0, hp_max = 0;
+            for (const bodypart_id &bp : u.get_all_body_parts(get_body_part_flags::only_main)) {
+                hp_cur += std::max(0, u.get_hp(bp));
+                hp_max += std::max(0, u.get_hp_max(bp));
+            }
+            hp_max = std::max(1, hp_max);
+            wc.hp_cur = hp_cur;
+            wc.hp_max = hp_max;
+            wc.hp_pct = static_cast<uint8_t>(std::clamp((hp_cur * 100) / hp_max, 0, 100));
+        } else if (const monster *mon = cc.mon) {
+            const monster_attitude att = cc.mon_att;
             if (att == MATT_ATTACK || att == MATT_FOLLOW) {
                 wc.flags |= CCB_CRITTER_HOSTILE;
             } else if (att == MATT_FRIEND) {
                 wc.flags |= CCB_CRITTER_FRIENDLY;
             }
             wc.sprite_str = intern.intern(mon->type->id.str());
+            const int hp_cur = std::max(0, mon->get_hp());
             const int hp_max = std::max(1, mon->get_hp_max());
-            wc.hp_pct = static_cast<uint8_t>(std::clamp((mon->get_hp() * 100) / hp_max, 0, 100));
-        } else if (const npc *guy = critter.as_npc()) {
+            wc.hp_cur = hp_cur;
+            wc.hp_max = hp_max;
+            wc.hp_pct = static_cast<uint8_t>(std::clamp((hp_cur * 100) / hp_max, 0, 100));
+        } else if (const npc *guy = cc.guy) {
             const bool is_m = guy->get_gender();
             wc.flags = CCB_CRITTER_NPC | (is_m ? CCB_CRITTER_MALE : 0u);
             if (guy->is_enemy()) wc.flags |= CCB_CRITTER_HOSTILE;
             else if (guy->is_ally(u)) wc.flags |= CCB_CRITTER_FRIENDLY;
             wc.sprite_str = intern.intern(is_m ? "npc_male" : "npc_female");
-            wc.hp_pct = 100;
+            int hp_cur = 0, hp_max = 0;
+            for (const bodypart_id &bp : guy->get_all_body_parts(get_body_part_flags::only_main)) {
+                hp_cur += std::max(0, guy->get_hp(bp));
+                hp_max += std::max(0, guy->get_hp_max(bp));
+            }
+            hp_max = std::max(1, hp_max);
+            wc.hp_cur = hp_cur;
+            wc.hp_max = hp_max;
+            wc.hp_pct = static_cast<uint8_t>(std::clamp((hp_cur * 100) / hp_max, 0, 100));
             if (const item_location gw = guy->get_wielded_item()) {
                 wc.wield_str = intern.intern(gw->typeId().str());
             }
             int w_slot = 0;
-            std::vector<const item *> npc_worn;
-            guy->worn.inv_dump(npc_worn);
-            for (const item *wit : npc_worn) {
+            npc_worn_buf.clear();
+            guy->worn.inv_dump(npc_worn_buf);
+            for (const item *wit : npc_worn_buf) {
                 if (!wit || w_slot >= 4) break;
                 wc.worn_str[w_slot++] = intern.intern(wit->typeId().str());
             }
@@ -1229,7 +1288,6 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     // Real CCB Pixel Minimap RGBA (121x121 centered on player — true FOV + map memory + vehicles + monsters!)
     // Cache the static 14,641-cell terrain/memory base by (turn, player_pos, z) so mouse hover & look-around
     // skip 14,641 map/memory lookups (~100x faster!) and only re-stamp the few live creatures!
-    constexpr int MM_RAD = 60;
     constexpr int MM_SIZE = MM_RAD * 2 + 1; // 121
     constexpr size_t MM_BYTES = static_cast<size_t>(MM_SIZE) * static_cast<size_t>(MM_SIZE) * 4u;
     out.header.minimap_size = MM_SIZE;
@@ -1297,21 +1355,17 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     mm_mix(static_cast<uint64_t>(static_cast<uint32_t>(s_mm_px)) | (static_cast<uint64_t>(static_cast<uint32_t>(s_mm_py)) << 32));
     mm_mix(static_cast<uint64_t>(static_cast<uint32_t>(s_mm_pz)));
 
-    // Stamp visible creatures & player onto pixel minimap
-    for (const Creature &critter : g->all_creatures()) {
-        const tripoint_bub_ms cp = critter.pos_bub(here);
-        if (cp.z() != z) continue;
-        const int dx = cp.x() - player_pos.x();
-        const int dy = cp.y() - player_pos.y();
-        if (std::abs(dx) > MM_RAD || std::abs(dy) > MM_RAD) continue;
-        const bool is_player = (&critter == &u);
-        if (!is_player && !u.sees(here, critter)) continue;
+    // Stamp visible creatures & player onto pixel minimap (reuses single-pass cached_critters!)
+    for (const CachedCritter &cc : cached_critters) {
+        if (!cc.in_minimap) continue;
+        const int dx = cc.cp.x() - player_pos.x();
+        const int dy = cc.cp.y() - player_pos.y();
+        const bool is_player = cc.is_player;
 
         uint8_t r = 255, g8 = 255, b = 255;
         if (!is_player) {
-            if (const monster *m = critter.as_monster()) {
-                const auto att = m->attitude(&u);
-                if (att == MATT_ATTACK || att == MATT_FOLLOW) {
+            if (cc.mon != nullptr) {
+                if (cc.mon_att == MATT_ATTACK || cc.mon_att == MATT_FOLLOW) {
                     r = 255; g8 = 40; b = 40;
                 } else {
                     r = 255; g8 = 220; b = 60;
@@ -1354,15 +1408,19 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             out.path_points.push_back(CcbWorldPathPoint{auto_route[i].x(), auto_route[i].y(), kind, {0, 0, 0}});
         }
     } else {
-        // Reconstruct CCB's destination_preview via exact 8-neighbor BFS from player -> destination 'X'
-        // through highlighted cells ONLY, so unrelated highlights elsewhere on screen can never pollute the route!
+        // Reconstruct BOTH:
+        // 1. Ranged aiming / throwing sightlines (game::draw_cursor green-inverted 'X' + draw_line) -> CCB_PATH_AIM / CCB_PATH_AIM_TARGET
+        // 2. Click-to-move destination_preview (white 'X' + draw_line) -> CCB_PATH_PREVIEW / CCB_PATH_DESTINATION
         int dest_tx = -1, dest_ty = -1;
+        bool dest_is_aim_cursor = false;
         for (int ty = 0; ty < height; ++ty) {
             for (int tx = 0; tx < width; ++tx) {
                 const CcbWorldTile &c = out.tiles[static_cast<size_t>(ty) * static_cast<size_t>(width) + static_cast<size_t>(tx)];
                 if ((c.flags & CCB_TILE_HAS_OVERLAY) != 0 && c.overlay_kind == CCB_OV_CURSOR && c.overlay_cp == 'X') {
                     dest_tx = tx;
                     dest_ty = ty;
+                    const uint8_t bg_g = static_cast<uint8_t>((c.overlay_bg >> 8) & 0xFFu);
+                    dest_is_aim_cursor = (bg_g > 110);
                     break;
                 }
             }
@@ -1370,7 +1428,61 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
         const int start_tx = player_pos.x() - origin_x;
         const int start_ty = player_pos.y() - origin_y;
-        if (dest_tx >= 0 && start_tx >= 0 && start_tx < width && start_ty >= 0 && start_ty < height) {
+        if (dest_tx >= 0 && dest_is_aim_cursor) {
+            const tripoint_bub_ms dest_p(origin_x + dest_tx, origin_y + dest_ty, z);
+            if (dest_p != player_pos && here.inbounds(dest_p)) {
+                const std::vector<tripoint_bub_ms> aim_line = here.find_clear_path(player_pos, dest_p);
+                int hl_matches = 0;
+                int intermediate_count = 0;
+                for (const tripoint_bub_ms &lp : aim_line) {
+                    if (lp == player_pos || lp == dest_p) continue;
+                    ++intermediate_count;
+                    const int ltx = lp.x() - origin_x;
+                    const int lty = lp.y() - origin_y;
+                    if (ltx >= 0 && ltx < width && lty >= 0 && lty < height) {
+                        const size_t lidx = static_cast<size_t>(lty) * static_cast<size_t>(width) + static_cast<size_t>(ltx);
+                        const CcbWorldTile &lt = out.tiles[lidx];
+                        if (lt.overlay_kind == CCB_OV_HIGHLIGHT || raw_has_bg[lidx] != 0) {
+                            ++hl_matches;
+                        }
+                    }
+                }
+                // Check if aiming at adjacent tile (distance 1): confirm by monster presence or non-look-center cursor
+                const int64_t dest_ckey = (static_cast<int64_t>(dest_p.y()) << 32) | static_cast<uint32_t>(dest_p.x());
+                const bool dest_has_critter = (critter_sym_at.find(dest_ckey) != critter_sym_at.end());
+                const bool is_aim_line = (hl_matches > 0) ||
+                    (intermediate_count == 0 && (dest_has_critter || dest_p != center));
+                if (is_aim_line) {
+                    for (size_t i = 0; i < aim_line.size() && out.path_points.size() < 256; ++i) {
+                        const tripoint_bub_ms &lp = aim_line[i];
+                        if (lp == player_pos) continue;
+                        const bool is_last = (lp == dest_p) || (i + 1 == aim_line.size());
+                        out.path_points.push_back(CcbWorldPathPoint{
+                            lp.x(), lp.y(),
+                            static_cast<uint8_t>(is_last ? CCB_PATH_AIM_TARGET : CCB_PATH_AIM),
+                            {0, 0, 0}
+                        });
+                        // Clear raw yellow highlight & cursor boxes along the aim trajectory (and 1-tile Bresenham neighbors)
+                        const int ltx = lp.x() - origin_x;
+                        const int lty = lp.y() - origin_y;
+                        for (int oy = -1; oy <= 1; ++oy) {
+                            const int nty = lty + oy;
+                            if (nty < 0 || nty >= height) continue;
+                            for (int ox = -1; ox <= 1; ++ox) {
+                                const int ntx = ltx + ox;
+                                if (ntx < 0 || ntx >= width) continue;
+                                CcbWorldTile &rt = out.tiles[static_cast<size_t>(nty) * static_cast<size_t>(width) + static_cast<size_t>(ntx)];
+                                if (rt.overlay_kind == CCB_OV_HIGHLIGHT ||
+                                    (ox == 0 && oy == 0 && rt.overlay_kind == CCB_OV_CURSOR)) {
+                                    rt.overlay_kind = CCB_OV_NONE;
+                                    rt.flags &= static_cast<uint8_t>(~CCB_TILE_HAS_OVERLAY);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (dest_tx >= 0 && start_tx >= 0 && start_tx < width && start_ty >= 0 && start_ty < height) {
             const int total = width * height;
             std::vector<int> parent(static_cast<size_t>(total), -1);
             const int start_idx = start_ty * width + start_tx;
@@ -1399,7 +1511,8 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                     if (parent[static_cast<size_t>(nidx)] != -1) continue;
                     const CcbWorldTile &nc = out.tiles[static_cast<size_t>(nidx)];
                     const bool is_dest = (nidx == dest_idx);
-                    const bool is_hl = ((nc.flags & CCB_TILE_HAS_OVERLAY) != 0 && nc.overlay_kind == CCB_OV_HIGHLIGHT);
+                    const bool is_hl = ((nc.flags & CCB_TILE_HAS_OVERLAY) != 0 && nc.overlay_kind == CCB_OV_HIGHLIGHT) ||
+                                       (raw_has_bg[static_cast<size_t>(nidx)] != 0);
                     if (!is_dest && !is_hl) continue;
                     parent[static_cast<size_t>(nidx)] = cur;
                     q.push(nidx);

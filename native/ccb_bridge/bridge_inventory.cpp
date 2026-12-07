@@ -11,6 +11,7 @@
 #include "character_martial_arts.h"
 #include "coordinates.h"
 #include "creature.h"
+#include "display.h"
 #include "effect.h"
 #include "game.h"
 #include "item.h"
@@ -658,7 +659,64 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
         append_kv_str(out_json, "text", remove_color_tags(recent[i].second));
         out_json.push_back('}');
     }
-    out_json.append("]}");
+    out_json.push_back(']');
+
+    // Live Vehicle Driving Telemetry (for native speedometer / dashboard HUD)
+    out_json.append(",\"vehicle\":{");
+    vehicle *driven_veh = display::vehicle_driven(u);
+    if (driven_veh != nullptr) {
+        static const itype_id kFuelBattery("battery");
+        static const itype_id kFuelMuscle("muscle");
+        const int cur_spd = static_cast<int>(std::llround(convert_velocity(driven_veh->velocity, VU_VEHICLE)));
+        const int cruise_spd = static_cast<int>(std::llround(convert_velocity(driven_veh->cruise_velocity, VU_VEHICLE)));
+        const int safe_spd = static_cast<int>(std::llround(convert_velocity(driven_veh->safe_velocity(here), VU_VEHICLE)));
+        const int max_spd = static_cast<int>(std::llround(convert_velocity(driven_veh->max_velocity(here), VU_VEHICLE)));
+        const double strain_val = static_cast<double>(driven_veh->strain(here));
+        const int strain_pct = static_cast<int>(std::llround(std::clamp(strain_val, 0.0, 2.0) * 100.0));
+        const int heading_deg = static_cast<int>(std::llround(units::to_degrees(driven_veh->face.dir())));
+
+        itype_id fuel_type = itype_id::NULL_ID();
+        for (const int ep : driven_veh->engines) {
+            const vehicle_part &vp = driven_veh->part(ep);
+            if (driven_veh->is_engine_on(vp) &&
+                !driven_veh->is_perpetual_type(vp) &&
+                !driven_veh->is_engine_type(vp, kFuelBattery) &&
+                !driven_veh->is_engine_type(vp, kFuelMuscle)) {
+                fuel_type = vp.fuel_current();
+            }
+        }
+        int fuel_pct = -1;
+        if (!fuel_type.is_null()) {
+            const int64_t max_f = driven_veh->fuel_capacity(here, fuel_type);
+            if (max_f > 0) {
+                fuel_pct = static_cast<int>(std::clamp<int64_t>(driven_veh->fuel_left(here, fuel_type) * 100 / max_f, 0, 100));
+            }
+        }
+        int bat_pct = -1;
+        const int64_t max_b = driven_veh->fuel_capacity(here, kFuelBattery);
+        if (max_b > 0) {
+            bat_pct = static_cast<int>(std::clamp<int64_t>(driven_veh->fuel_left(here, kFuelBattery) * 100 / max_b, 0, 100));
+        }
+
+        append_kv_bool(out_json, "active", true, false);
+        append_kv_str(out_json, "name", remove_color_tags(driven_veh->name));
+        append_kv_i64(out_json, "speed", cur_spd);
+        append_kv_i64(out_json, "cruise", cruise_spd);
+        append_kv_i64(out_json, "safe_speed", safe_spd);
+        append_kv_i64(out_json, "max_speed", max_spd);
+        append_kv_str(out_json, "unit", velocity_units(VU_VEHICLE));
+        append_kv_bool(out_json, "skidding", driven_veh->skidding);
+        append_kv_bool(out_json, "engine_on", driven_veh->engine_on);
+        append_kv_bool(out_json, "lights_on", !driven_veh->lights().empty());
+        append_kv_i64(out_json, "strain_pct", strain_pct);
+        append_kv_str(out_json, "azimuth", driven_veh->face.to_string_azimuth_from_north());
+        append_kv_i64(out_json, "heading_deg", heading_deg);
+        append_kv_i64(out_json, "fuel_pct", fuel_pct);
+        append_kv_i64(out_json, "battery_pct", bat_pct);
+    } else {
+        append_kv_bool(out_json, "active", false, false);
+    }
+    out_json.append("}}");
 
     // Wielded item
     out_json.append(",\"wielded\":");

@@ -692,6 +692,8 @@ godot::Dictionary CcbEngine::poll_world_snapshot() {
         cd["sprite"] = (c.sprite_str < strings.size()) ? strings[c.sprite_str] : godot::String();
         cd["flags"] = static_cast<int>(c.flags);
         cd["hp_pct"] = static_cast<int>(c.hp_pct);
+        cd["hp_cur"] = static_cast<int>(c.hp_cur);
+        cd["hp_max"] = static_cast<int>(c.hp_max);
         if (c.wield_str > 0 && c.wield_str < strings.size()) {
             cd["wielded"] = strings[c.wield_str];
         }

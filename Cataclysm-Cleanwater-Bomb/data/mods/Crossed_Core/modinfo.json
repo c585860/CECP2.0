@@ -1,0 +1,33 @@
+[
+  {
+    "type": "MOD_INFO",
+    "id": "crossed_core",
+    "name": "血十字 · Crossed Core",
+    "authors": [ "CECP Crossed Team" ],
+    "maintainers": [ "CECP Crossed Team" ],
+    "description": "《血十字》纯单机高拟真全面改动模组（独立即插即用，零引擎耦合）。彻底移除丧尸、异界、真菌与传送门风暴，重构为拥有十维高智商战术大脑、真实痕迹逐屋清剿、建筑三步火攻、临床级体液生物防化与 PPE 生理代价、急性应激心理与同伴人性危机的现代突发日生存恐怖世界。",
+    "category": "total_conversion",
+    "dependencies": [ "ccb" ],
+    "conflicts": [
+      "aftershock_exoplanet",
+      "backrooms",
+      "classic_zombies",
+      "crazy_cataclysm",
+      "deadly_bites",
+      "defense_mode",
+      "desertpack",
+      "DinoMod",
+      "hunvre",
+      "innawood",
+      "Isolation_Protocol",
+      "magiclysm",
+      "mindovermatter",
+      "my_sweet_cataclysm",
+      "Mythos-Creatures",
+      "skyisland",
+      "tropicata",
+      "xedra_evolved"
+    ],
+    "version": "1.0.0"
+  }
+]
