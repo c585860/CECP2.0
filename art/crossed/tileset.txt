@@ -1,0 +1,7 @@
+NAME: CrossedTileset64
+VIEW: Crossed64(CCB)
+JSON: tile_config.json
+TILESET: tiles.png
+
+# Crossed Monsters tileset for CECP2.0, based on UltimateCataclysm (all sheets nearest-neighbour 2x, 64x64 grid)
+# 22 monsters from the Crossed_Core mod, 64x64 sprites merged as crossed_monsters.png
