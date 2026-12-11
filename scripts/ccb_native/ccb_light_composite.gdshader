@@ -49,6 +49,12 @@ uniform vec2 player_feet = vec2(0.0);
 uniform vec4 player_light_pos_rad = vec4(-999.0, -999.0, 5.0, 0.0);
 uniform vec4 player_light_col_mode = vec4(1.0, 0.74, 0.38, 0.5);
 uniform vec4 player_light_cone = vec4(1.0, 0.0, -1.0, 0.0); // xy=facing dir, z=cone_cos (<= -0.5 omni), w=volumetric_beam
+uniform float u_nv_active = 0.0;
+uniform float u_nv_floor = 0.14;
+uniform float u_nv_overexpose = 0.85;
+uniform float u_bleed_ratio = 0.0;
+uniform float u_pain_ratio = 0.0;
+uniform float u_cold_ratio = 0.0;
 
 float hash21(vec2 p) {
 	vec3 h = fract(vec3(p.xyx) * 0.1031);
@@ -469,6 +475,33 @@ void fragment() {
 			} else {
 				COLOR = vec4(0.0, 0.0, 0.0, 1.0);
 			}
+
+			// 2D Night-Vision Green Phosphor Amplifier + Survival Physiological Post-FX
+			vec3 final_rgb = COLOR.rgb;
+			if (u_nv_active > 0.5) {
+				float nv_luma = dot(final_rgb, vec3(0.2126, 0.7152, 0.0722));
+				float amp = clamp(max(nv_luma * 2.15, u_nv_floor * 0.65), 0.0, 1.25);
+				float bloom = smoothstep(max(0.45, u_nv_overexpose), 1.15, amp);
+				float scan = 0.965 + 0.035 * sin(FRAGCOORD.y * 1.5707963);
+				vec3 phosphor = vec3(amp * 0.24, amp * 1.05, amp * 0.34) + vec3(0.55, 0.95, 0.60) * bloom * 0.42;
+				final_rgb = clamp(phosphor * scan, vec3(0.0), vec3(1.0));
+			}
+			float edge_r = smoothstep(0.52, 1.42, dot(cv, cv));
+			if (u_pain_ratio > 0.05) {
+				float p_luma = dot(final_rgb, vec3(0.299, 0.587, 0.114));
+				final_rgb = mix(final_rgb, vec3(p_luma), clamp(u_pain_ratio * 0.52, 0.0, 0.52));
+				final_rgb *= 1.0 - edge_r * u_pain_ratio * 0.22;
+			}
+			if (u_cold_ratio > 0.05) {
+				float frost_amt = edge_r * clamp(u_cold_ratio, 0.0, 1.0) * 0.42;
+				final_rgb = mix(final_rgb, vec3(0.58, 0.80, 0.98), frost_amt);
+			}
+			if (u_bleed_ratio > 0.02) {
+				float beat = 0.55 + 0.45 * pow(0.5 + 0.5 * sin(wind_time * 4.8), 3.0);
+				float bleed_amt = edge_r * clamp(u_bleed_ratio, 0.0, 1.0) * beat * 0.52;
+				final_rgb = mix(final_rgb, vec3(0.76, 0.05, 0.06), bleed_amt);
+			}
+			COLOR = vec4(final_rgb, 1.0);
 		}
 	}
 }

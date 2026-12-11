@@ -2,6 +2,8 @@
 #ifndef CATA_SRC_TACTICAL_AI_CORE_HPP
 #define CATA_SRC_TACTICAL_AI_CORE_HPP
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
 #include "calendar.h"
@@ -68,6 +70,26 @@ void tick_dynamic_convoys( map &here );
 //   - Simulates leader decapitation collapse, stronghold fall, and liberation/capture!
 // Strictly inactive when Crossed_Core templates are absent (0 impact on vanilla CCB).
 void tick_settlement_director( map &here );
+
+// Lightweight AI intent & short-lived battlefield speech bark telemetry for 2D/3D frontends.
+enum class AiIntent : uint8_t {
+    NONE = 0,
+    PATROL = 1,
+    ALERT = 2,
+    COMBAT = 3,
+    FLANK = 4,
+    RETREAT = 5,
+    HEAL_RELOAD = 6,
+    BUILD = 7,
+    FRENZY = 8
+};
+
+void record_creature_bark( const Creature &c, std::string text,
+                           time_duration ttl = 5_turns );
+void record_creature_intent( const Creature &c, AiIntent intent,
+                             time_duration ttl = 4_turns );
+uint8_t get_creature_ai_intent( const Creature &c );
+std::string get_creature_bark( const Creature &c );
 
 } // namespace tactical_ai
 

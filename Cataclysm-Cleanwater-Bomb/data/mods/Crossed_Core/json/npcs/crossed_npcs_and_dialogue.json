@@ -166,8 +166,17 @@
       },
       {
         "text": "我愿意协助防守并猎杀血十字统帅，请给我据点通行信任！",
+        "condition": { "not": { "u_compare_var": "crossed_colonel_pledged", "type": "flag", "context": "crossed", "op": "==", "value": 1 } },
         "topic": "TALK_DONE",
-        "effect": [ { "u_faction_rep": 20 } ]
+        "effect": [
+          { "u_faction_rep": 20 },
+          { "u_add_var": "crossed_colonel_pledged", "type": "flag", "context": "crossed", "value": 1 }
+        ]
+      },
+      {
+        "text": "（已宣誓协助防线）有新的战区情报随时通知我。",
+        "condition": { "u_compare_var": "crossed_colonel_pledged", "type": "flag", "context": "crossed", "op": "==", "value": 1 },
+        "topic": "TALK_CROSSED_COLONEL_INTEL"
       },
       {
         "text": "明白，我先继续在城里行动。",

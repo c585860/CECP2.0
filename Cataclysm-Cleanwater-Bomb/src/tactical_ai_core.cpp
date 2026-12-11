@@ -139,6 +139,19 @@ struct SquadBlackboardEntry {
     bool wait_for_stragglers = false;
 };
 
+struct CreatureBarkEntry {
+    std::string text;
+    time_point expires_at = calendar::before_time_starts;
+};
+
+struct CreatureIntentOverride {
+    tactical_ai::AiIntent intent = tactical_ai::AiIntent::NONE;
+    time_point expires_at = calendar::before_time_starts;
+};
+
+std::unordered_map<uintptr_t, CreatureBarkEntry> g_creature_barks;
+std::unordered_map<uintptr_t, CreatureIntentOverride> g_creature_intents;
+
 struct SectorWorldState {
     time_point built_turn = calendar::before_time_starts;
     std::vector<tripoint_bub_ms> alpha_positions;     // Active Crossed Alpha / Raider Leader command nodes
@@ -898,10 +911,19 @@ void rebuild_sector_and_blackboard( map &here )
         }
     }
 
-    // Detect Alpha Decapitation Collapse: if an Alpha disappeared within 45 tiles of player, trigger frenzy panic!
+    // Detect Alpha Decapitation Collapse: only if an Alpha disappeared WELL INSIDE the reality bubble
+    // (avoiding false triggers when the player walks away and an Alpha simply exits the bubble edge!).
+    const tripoint_bub_ms player_pos_bub = get_player_character().pos_bub( here );
     if( !g_sector_state.prev_alpha_positions.empty() &&
         g_sector_state.alpha_positions.size() < g_sector_state.prev_alpha_positions.size() ) {
         for( const tripoint_bub_ms &old_a : g_sector_state.prev_alpha_positions ) {
+            const bool inside_bubble_margin =
+                old_a.x() > 14 && old_a.x() < SEEX * MAPSIZE - 14 &&
+                old_a.y() > 14 && old_a.y() < SEEY * MAPSIZE - 14 &&
+                rl_dist( old_a, player_pos_bub ) <= 40;
+            if( !inside_bubble_margin ) {
+                continue;
+            }
             bool still_there = false;
             for( const tripoint_bub_ms &cur_a : g_sector_state.alpha_positions ) {
                 if( rl_dist( old_a, cur_a ) <= 8 ) {
@@ -1399,6 +1421,8 @@ bool evaluate_perimeter_guard( npc &who, map &here, float current_danger, NpcTac
         mem.last_shout = calendar::turn;
         sounds::sound( my_pos, 32, sounds::sound_t::speech, shout_msg );
         add_msg( m_bad, "%s 厉声大喊：%s", who.disp_name(), shout_msg );
+        tactical_ai::record_creature_bark( who, "全员开火！击毙闯入者！", 6_turns );
+        tactical_ai::record_creature_intent( who, tactical_ai::AiIntent::COMBAT, 8_turns );
         who.set_attitude( NPCATT_KILL );
         for( npc &ally : g->all_npcs() ) {
             if( &ally == &who || ally.is_dead() || ally.is_player_ally() ) {
@@ -1408,6 +1432,7 @@ bool evaluate_perimeter_guard( npc &who, map &here, float current_danger, NpcTac
                 ally.get_faction() == who.get_faction() ) {
                 ally.set_attitude( NPCATT_KILL );
                 g_npc_tactical_mem[ally.getID().get_value()].stage = 3;
+                tactical_ai::record_creature_intent( ally, tactical_ai::AiIntent::COMBAT, 8_turns );
             }
         }
         who.regen_ai_cache();
@@ -1450,6 +1475,8 @@ bool evaluate_perimeter_guard( npc &who, map &here, float current_danger, NpcTac
                               : "「别再往前迈一步！！枪口已经瞄准你了，立刻滚出去！！」";
             sounds::sound( my_pos, 26, sounds::sound_t::speech, msg );
             add_msg( m_warning, "%s 端起武器瞄准你怒吼：%s", who.disp_name(), msg );
+            tactical_ai::record_creature_bark( who, mil ? "最后警告！立刻后退！" : "再进一步就开枪！", 6_turns );
+            tactical_ai::record_creature_intent( who, tactical_ai::AiIntent::ALERT, 6_turns );
             for( npc &ally : g->all_npcs() ) {
                 if( &ally != &who && !ally.is_dead() && rl_dist( my_pos, ally.pos_bub( here ) ) <= 16 &&
                     ally.get_faction() == who.get_faction() ) {
@@ -1480,6 +1507,8 @@ bool evaluate_perimeter_guard( npc &who, map &here, float current_danger, NpcTac
                               : "「站住！这家超市已经被我们接管了！外面全是疯子，不准靠近，否则开火！」";
             sounds::sound( my_pos, 24, sounds::sound_t::speech, msg );
             add_msg( m_warning, "%s 朝你挥枪警告：%s", who.disp_name(), msg );
+            tactical_ai::record_creature_bark( who, mil ? "停步！前方军事检疫区！" : "站住！禁区禁止靠近！", 5_turns );
+            tactical_ai::record_creature_intent( who, tactical_ai::AiIntent::ALERT, 6_turns );
             who.mod_moves( -100 );
             return true;
         }
@@ -1604,6 +1633,8 @@ bool evaluate_blueprint_fortification( npc &who, map &here, float current_danger
         task.completed = true;
         ++done_cnt;
         mem.builds_done++;
+        tactical_ai::record_creature_intent( who, tactical_ai::AiIntent::BUILD, 5_turns );
+        tactical_ai::record_creature_bark( who, "修筑" + task.display_label, 4_turns );
         sounds::sound( pt, 18, sounds::sound_t::activity, "叮当——砰砰！据点施工敲打声！" );
         if( get_player_character().sees( here, my_pos ) &&
             ( calendar::turn - bp.last_build_callout ) >= 3_turns ) {
@@ -1647,6 +1678,8 @@ bool evaluate_squad_formation_and_posts( npc &who, map &here, const SquadBlackbo
                                 ? "「全员按指定射击位就位！依托沙袋与车体集火同一目标，严禁散乱追击！」"
                                 : "「保持楔形攻击队形交替跃进！前锋压制，两翼包抄集火！」";
         sounds::sound( my_pos, 26, sounds::sound_t::speech, order_msg );
+        tactical_ai::record_creature_bark( who, sq.is_defender ? "各就各位！集火目标！" : "楔形推进！两翼包抄！", 6_turns );
+        tactical_ai::record_creature_intent( who, sq.is_defender ? tactical_ai::AiIntent::COMBAT : tactical_ai::AiIntent::FLANK, 6_turns );
         if( get_player_character().sees( here, my_pos ) ) {
             add_msg( sq.is_raider ? m_bad : m_info, "%s 挥手下令：%s", who.disp_name(), order_msg );
         }
@@ -1910,6 +1943,39 @@ bool tick_monster_tactical_ai( monster &mon, map &here )
         return false;
     }
 
+    // Decapitation Frenzy Collapse: frenzied Crossed lose all command cohesion and
+    // blindly attack the nearest living creature (including other Crossed!) every turn.
+    if( is_crossed && eff_crossed_frenzy.is_valid() && mon.has_effect( eff_crossed_frenzy ) ) {
+        const tripoint_bub_ms fpos = mon.pos_bub( here );
+        Creature *nearest = nullptr;
+        int best_dist = 7;
+        for( const tripoint_bub_ms &pt : here.points_in_radius( fpos, 6 ) ) {
+            if( pt == fpos || !here.inbounds( pt ) ) {
+                continue;
+            }
+            Creature *crit = get_creature_tracker().creature_at( pt );
+            if( crit == nullptr || crit == &mon || crit->is_dead_state() ) {
+                continue;
+            }
+            const int d = rl_dist( fpos, pt );
+            if( d < best_dist ) {
+                best_dist = d;
+                nearest = crit;
+            }
+        }
+        if( nearest != nullptr ) {
+            if( best_dist <= 1 ) {
+                if( one_in( 3 ) ) {
+                    record_creature_bark( mon, "哈哈哈哈！全都宰了！", 4_turns );
+                }
+                mon.melee_attack( *nearest );
+                return true;
+            }
+            mon.set_dest( here.get_abs( nearest->pos_bub( here ) ) );
+            return false;
+        }
+    }
+
     const uintptr_t key = reinterpret_cast<uintptr_t>( &mon );
     if( g_mon_tactical_cd.size() > 2048 ) {
         g_mon_tactical_cd.clear();
@@ -1992,6 +2058,8 @@ bool tick_monster_tactical_ai( monster &mon, map &here )
                 fid == furn_f_barricade_road.id() || fid == furn_f_sandbag_half.id() ) {
                 here.add_field( pt, fd_fire, 1, 8_minutes );
                 mon.mod_moves( -150 );
+                record_creature_bark( mon, "烧光他们的防线！哈哈！", 5_turns );
+                record_creature_intent( mon, AiIntent::COMBAT, 5_turns );
                 if( get_player_character().sees( here, pt ) ) {
                     add_msg( m_bad, "%s 狞笑着点燃燃烧瓶，将面前的防线工事烧成火墙！", mon.disp_name() );
                 }
@@ -2023,6 +2091,8 @@ bool tick_monster_tactical_ai( monster &mon, map &here )
                 const trap_id tid = one_in( 2 ) ? trap_tr_caltrops.id() : trap_tr_beartrap.id();
                 here.trap_set( pt, tid );
                 mon.mod_moves( -180 );
+                record_creature_bark( mon, "埋好陷阱，等他们踩上来！", 5_turns );
+                record_creature_intent( mon, AiIntent::BUILD, 5_turns );
                 if( get_player_character().sees( here, pt ) ) {
                     add_msg( m_warning, "%s 鬼祟地在门廊/载具旁埋下了血十字伏击陷阱！", mon.disp_name() );
                 }
@@ -2736,6 +2806,135 @@ void tick_settlement_director( map &here )
             }
         }
     }
+}
+
+void record_creature_bark( const Creature &c, std::string text, time_duration ttl )
+{
+    if( text.empty() ) {
+        return;
+    }
+    if( g_creature_barks.size() > 256 ) {
+        for( auto it = g_creature_barks.begin(); it != g_creature_barks.end(); ) {
+            if( calendar::turn >= it->second.expires_at ) {
+                it = g_creature_barks.erase( it );
+            } else {
+                ++it;
+            }
+        }
+        if( g_creature_barks.size() > 256 ) {
+            g_creature_barks.clear();
+        }
+    }
+    const uintptr_t key = reinterpret_cast<uintptr_t>( &c );
+    g_creature_barks[key] = CreatureBarkEntry{ std::move( text ), calendar::turn + ttl };
+}
+
+void record_creature_intent( const Creature &c, AiIntent intent, time_duration ttl )
+{
+    if( g_creature_intents.size() > 512 ) {
+        for( auto it = g_creature_intents.begin(); it != g_creature_intents.end(); ) {
+            if( calendar::turn >= it->second.expires_at ) {
+                it = g_creature_intents.erase( it );
+            } else {
+                ++it;
+            }
+        }
+        if( g_creature_intents.size() > 512 ) {
+            g_creature_intents.clear();
+        }
+    }
+    const uintptr_t key = reinterpret_cast<uintptr_t>( &c );
+    g_creature_intents[key] = CreatureIntentOverride{ intent, calendar::turn + ttl };
+}
+
+std::string get_creature_bark( const Creature &c )
+{
+    if( c.is_dead_state() ) {
+        return std::string();
+    }
+    const uintptr_t key = reinterpret_cast<uintptr_t>( &c );
+    const auto it = g_creature_barks.find( key );
+    if( it == g_creature_barks.end() ) {
+        return std::string();
+    }
+    if( calendar::turn >= it->second.expires_at ) {
+        g_creature_barks.erase( it );
+        return std::string();
+    }
+    return it->second.text;
+}
+
+uint8_t get_creature_ai_intent( const Creature &c )
+{
+    if( c.is_dead_state() ) {
+        return static_cast<uint8_t>( AiIntent::NONE );
+    }
+    const uintptr_t key = reinterpret_cast<uintptr_t>( &c );
+    const auto oit = g_creature_intents.find( key );
+    if( oit != g_creature_intents.end() ) {
+        if( calendar::turn < oit->second.expires_at ) {
+            return static_cast<uint8_t>( oit->second.intent );
+        }
+        g_creature_intents.erase( oit );
+    }
+
+    if( const monster *mon = c.as_monster() ) {
+        if( eff_crossed_frenzy.is_valid() && mon->has_effect( eff_crossed_frenzy ) ) {
+            return static_cast<uint8_t>( AiIntent::FRENZY );
+        }
+        if( mon->morale < -15 ) {
+            return static_cast<uint8_t>( AiIntent::RETREAT );
+        }
+        const Character &pl = get_player_character();
+        const monster_attitude att = mon->attitude( &pl );
+        if( att == MATT_FLEE ) {
+            return static_cast<uint8_t>( AiIntent::RETREAT );
+        }
+        if( att == MATT_ATTACK || mon->anger >= 10 ) {
+            return static_cast<uint8_t>( AiIntent::COMBAT );
+        }
+        if( mon->has_dest() ) {
+            return static_cast<uint8_t>( AiIntent::PATROL );
+        }
+        return static_cast<uint8_t>( AiIntent::NONE );
+    }
+
+    if( const npc *n = c.as_npc() ) {
+        if( eff_crossed_frenzy.is_valid() && n->has_effect( eff_crossed_frenzy ) ) {
+            return static_cast<uint8_t>( AiIntent::FRENZY );
+        }
+        const int nid = n->getID().get_value();
+        const auto mit = g_npc_tactical_mem.find( nid );
+        if( mit != g_npc_tactical_mem.end() ) {
+            if( mit->second.stage >= 3 ) {
+                return static_cast<uint8_t>( AiIntent::COMBAT );
+            }
+            if( mit->second.stage >= 1 ) {
+                return static_cast<uint8_t>( AiIntent::ALERT );
+            }
+        }
+        const npc_attitude att = n->get_attitude();
+        if( att == NPCATT_FLEE || att == NPCATT_FLEE_TEMP ) {
+            return static_cast<uint8_t>( AiIntent::RETREAT );
+        }
+        if( att == NPCATT_HEAL ) {
+            return static_cast<uint8_t>( AiIntent::HEAL_RELOAD );
+        }
+        if( att == NPCATT_KILL || n->is_enemy() ) {
+            return static_cast<uint8_t>( AiIntent::COMBAT );
+        }
+        const auto sq_it = g_sector_state.npc_to_squad.find( nid );
+        if( sq_it != g_sector_state.npc_to_squad.end() ) {
+            const SquadBlackboardEntry &sq = sq_it->second;
+            if( sq.designated_target != nullptr ) {
+                return static_cast<uint8_t>( sq.is_defender ? AiIntent::COMBAT : AiIntent::FLANK );
+            }
+            return static_cast<uint8_t>( AiIntent::PATROL );
+        }
+        return static_cast<uint8_t>( AiIntent::NONE );
+    }
+
+    return static_cast<uint8_t>( AiIntent::NONE );
 }
 
 } // namespace tactical_ai

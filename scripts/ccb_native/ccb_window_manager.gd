@@ -97,6 +97,8 @@ var _compass_entries: Array = []
 var _log_scroll: ScrollContainer
 var _log_vbox: VBoxContainer
 var _log_last_sig := ""
+var _log_filter := "all"
+var _log_filter_btns: Dictionary = {}
 
 # 7. Equipment & Containers module
 var _wield_drop_panel: PanelContainer
@@ -595,12 +597,38 @@ func _build_core_windows() -> void:
 	_compass_canvas.draw.connect(_draw_compass_canvas)
 	w_cmp.get_body_host().add_child(_compass_canvas)
 
-	# 6. Message Log module
+	# 6. Message Log module (with category filter tabs: 全部 / 战斗 / 对话 / 物资)
 	var w_log := _create_window("log", "消息日志", Rect2(8, 466, 360, 170), Vector2(230, 118))
+	var log_root := VBoxContainer.new()
+	log_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_root.add_theme_constant_override("separation", 3)
+	w_log.get_body_host().add_child(log_root)
+
+	var log_tab_row := HBoxContainer.new()
+	log_tab_row.add_theme_constant_override("separation", 3)
+	log_root.add_child(log_tab_row)
+	for tab_spec in [["all", "全部"], ["combat", "战斗"], ["speech", "对话"], ["loot", "物资"]]:
+		var tid := str(tab_spec[0])
+		var tlbl := str(tab_spec[1])
+		var tb := Button.new()
+		tb.text = tlbl
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.custom_minimum_size = Vector2(44, 20)
+		_style_log_filter_btn(tb, tid == _log_filter)
+		tb.pressed.connect(func():
+			_log_filter = tid
+			_log_last_sig = ""
+			for k in _log_filter_btns:
+				_style_log_filter_btn(_log_filter_btns[k], str(k) == _log_filter)
+			_update_log_window())
+		log_tab_row.add_child(tb)
+		_log_filter_btns[tid] = tb
+
 	_log_scroll = ScrollContainer.new()
 	_log_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	w_log.get_body_host().add_child(_log_scroll)
+	log_root.add_child(_log_scroll)
 	_log_vbox = VBoxContainer.new()
 	_log_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log_vbox.add_theme_constant_override("separation", 1)
@@ -1726,6 +1754,23 @@ func _make_ccb_btn(txt: String, col := COL_TEXT) -> Button:
 	return btn
 
 
+func _style_log_filter_btn(btn: Button, active: bool) -> void:
+	if _ui_font != null:
+		btn.add_theme_font_override("font", _ui_font)
+	btn.add_theme_font_size_override("font_size", 10)
+	var sb_n := StyleBoxFlat.new()
+	sb_n.bg_color = Color(0.16, 0.24, 0.30, 0.96) if active else Color(0.08, 0.10, 0.13, 0.90)
+	sb_n.border_color = COL_CYAN if active else Color(0.28, 0.32, 0.38, 0.85)
+	sb_n.set_border_width_all(1)
+	sb_n.set_content_margin_all(2)
+	var sb_h := sb_n.duplicate() as StyleBoxFlat
+	sb_h.bg_color = Color(0.20, 0.30, 0.38, 0.98)
+	btn.add_theme_stylebox_override("normal", sb_n)
+	btn.add_theme_stylebox_override("hover", sb_h)
+	btn.add_theme_stylebox_override("pressed", sb_h)
+	btn.add_theme_color_override("font_color", COL_CYAN if active else COL_TEXT)
+
+
 func _style_label(lbl: Label, font_sz: int, col: Color) -> void:
 	if _ui_font != null:
 		lbl.add_theme_font_override("font", _ui_font)
@@ -2056,11 +2101,20 @@ func _update_status_window() -> void:
 	var thir_txt := "正常" if thir < 70 else ("口渴" if thir < 200 else "极渴")
 	var slp := int(hud.get("sleepiness", 0))
 	var slp_txt := "清醒" if slp < 190 else ("困倦" if slp < 380 else "疲乏")
-	_status_stats_lbl.text = "疼痛:%d  专注:%d  士气:%d  疲惫:%s\n饥饿:%s  口渴:%s  睡意:%s" % [
+	var rad_v := int(hud.get("radiation", 0))
+	var pkill_v := int(hud.get("pkill", 0))
+	var eyes_env := int(hud.get("eyes_env", 0))
+	var mouth_env := int(hud.get("mouth_env", 0))
+	var extra_line := "防化(眼/口):%d/%d" % [eyes_env, mouth_env]
+	if rad_v > 0:
+		extra_line += "  辐射:%d" % rad_v
+	if pkill_v > 0:
+		extra_line += "  止痛:%d" % pkill_v
+	_status_stats_lbl.text = "疼痛:%d  专注:%d  士气:%d  疲惫:%s\n饥饿:%s  口渴:%s  睡意:%s\n%s" % [
 		int(hud.get("pain", 0)),
 		int(hud.get("focus", 100)),
 		int(hud.get("morale", 0)),
-		wear_txt, hung_txt, thir_txt, slp_txt,
+		wear_txt, hung_txt, thir_txt, slp_txt, extra_line,
 	]
 	_status_bars_canvas.queue_redraw()
 
@@ -2090,6 +2144,31 @@ func _draw_status_bars() -> void:
 		if pct > 0.0:
 			_status_bars_canvas.draw_rect(Rect2(bx, y + 3.0, bw * pct, 10.0), col, true)
 		_status_bars_canvas.draw_rect(Rect2(bx + 0.5, y + 3.5, bw - 1.0, 9.0), Color(0.30, 0.34, 0.40, 1.0), false, 1.0)
+		# Per-limb medical trauma pills (bleeding, bite, infection, broken, bandaged, disinfected)
+		var badge_x := bx + 2.0
+		var bleed_i := int(p.get("bleed", 0))
+		var bite_b := int(p.get("bite", 0)) != 0
+		var inf_b := int(p.get("infected", 0)) != 0
+		var brk_b := int(p.get("broken", 0)) != 0
+		var bnd_b := int(p.get("bandaged", 0)) != 0
+		var dis_b := int(p.get("disinfected", 0)) != 0
+		var tags: Array = []
+		if brk_b: tags.append(["折", Color(0.95, 0.25, 0.25, 1.0)])
+		if bleed_i > 0: tags.append(["血%d" % bleed_i if bleed_i > 1 else "血", Color(1.0, 0.18, 0.22, 1.0)])
+		if inf_b: tags.append(["染", Color(0.82, 0.30, 0.96, 1.0)])
+		elif bite_b: tags.append(["咬", Color(0.98, 0.66, 0.22, 1.0)])
+		if bnd_b: tags.append(["包", Color(0.36, 0.90, 0.58, 1.0)])
+		if dis_b: tags.append(["消", Color(0.40, 0.84, 0.98, 1.0)])
+		for tg in tags:
+			var t_str := str(tg[0])
+			var t_col: Color = tg[1]
+			var tw := _ui_font.get_string_size(t_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9).x + 4.0
+			if badge_x + tw > bx + bw - 2.0:
+				break
+			_status_bars_canvas.draw_rect(Rect2(badge_x, y + 2.0, tw, 11.0), Color(0.05, 0.06, 0.08, 0.86), true)
+			_status_bars_canvas.draw_string(_ui_font, Vector2(badge_x + 2.0, y + 11.0), t_str,
+				HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, t_col)
+			badge_x += tw + 2.0
 		_status_bars_canvas.draw_string(_ui_font, Vector2(bx + bw + 4.0, y + 12.0), "%d/%d" % [hp, hp_max],
 			HORIZONTAL_ALIGNMENT_RIGHT, 42.0, 10, col)
 		y += row_h
@@ -2290,7 +2369,7 @@ func _draw_compass_canvas() -> void:
 func _update_log_window() -> void:
 	var hud: Dictionary = _inv_data.get("hud", {})
 	var msgs: Array = hud.get("messages", [])
-	var sig := "%d|%s" % [msgs.size(), str(msgs[msgs.size() - 1]) if not msgs.is_empty() else ""]
+	var sig := "%s|%d|%s" % [_log_filter, msgs.size(), str(msgs[msgs.size() - 1]) if not msgs.is_empty() else ""]
 	if sig == _log_last_sig:
 		return
 	_log_last_sig = sig
@@ -2302,17 +2381,31 @@ func _update_log_window() -> void:
 		var txt := str(raw.get("text", "")).strip_edges()
 		if txt.is_empty():
 			continue
+		var sev := str(raw.get("sev", "info"))
+		var cat := str(raw.get("cat", "system"))
+		if _log_filter != "all" and cat != _log_filter:
+			continue
 		var ts := str(raw.get("ts", ""))
 		var lbl := Label.new()
 		lbl.text = ("%s %s" % [ts, txt]).strip_edges()
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var col := COL_TEXT
-		if "伤" in txt or "痛" in txt or "血" in txt or "死" in txt or "危险" in txt or "攻击" in txt or "击中" in txt:
-			col = Color(0.98, 0.42, 0.40, 1.0)
-		elif "警告" in txt or "发现" in txt or "听见" in txt or "饥饿" in txt or "口渴" in txt:
-			col = COL_YELLOW
-		elif "放入" in txt or "穿戴" in txt or "装备" in txt or "完成" in txt:
-			col = COL_GREEN
+		match sev:
+			"bad":
+				col = Color(0.98, 0.42, 0.40, 1.0)
+			"warn":
+				col = COL_YELLOW
+			"good":
+				col = COL_GREEN
+			_:
+				if cat == "speech":
+					col = Color(0.68, 0.88, 1.0, 1.0)
+				elif "伤" in txt or "痛" in txt or "血" in txt or "死" in txt or "危险" in txt or "攻击" in txt or "击中" in txt:
+					col = Color(0.98, 0.42, 0.40, 1.0)
+				elif "警告" in txt or "发现" in txt or "听见" in txt or "饥饿" in txt or "口渴" in txt:
+					col = COL_YELLOW
+				elif "放入" in txt or "穿戴" in txt or "装备" in txt or "完成" in txt:
+					col = COL_GREEN
 		_style_label(lbl, 11, col)
 		_log_vbox.add_child(lbl)
 	call_deferred("_scroll_log_bottom")

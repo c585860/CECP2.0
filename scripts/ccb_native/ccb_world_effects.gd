@@ -14,6 +14,7 @@ const TILE_FLAG_OVERLAY := 0x20
 const CRITTER_PLAYER := 0x01
 const CRITTER_HOSTILE := 0x02
 const CRITTER_FRIENDLY := 0x04
+const CRITTER_NPC := 0x08
 
 const PATH_AUTOMOVE := 1
 const PATH_PREVIEW := 2
@@ -1088,7 +1089,7 @@ func draw_overlays(canvas: Control, snap: Dictionary, view_origin_world: Vector2
 	# 1. Auto-Move Route & Destination Preview
 	var path_pts: Array = snap.get("path_points", [])
 	if not path_pts.is_empty():
-		_draw_route(canvas, snap, path_pts, view_origin_world, tile_px, pulse)
+		_draw_route(canvas, snap, path_pts, view_origin_world, tile_px, pulse, ui_font)
 
 	# 2. Sparse cached tile overlays (aim lines, hit flashes, zones, cursors, sound ripples)
 	for ov_var in _cached_overlays:
@@ -1219,6 +1220,9 @@ func draw_overlays(canvas: Control, snap: Dictionary, view_origin_world: Vector2
 
 	# 4. Modern Creature HP Bars (RimWorld-style sleek bar + smooth white damage-drain trail + smart mouse-proximity!)
 	_draw_creature_hp_bars(canvas, snap, view_origin_world, tile_px, ui_font, mouse_world_tile, aim_target_tile)
+
+	# 4B. Tactical AI Intent Badges, Status Micro-Pips & Battlefield Speech Bark Bubbles
+	_draw_creature_tactical_hud(canvas, snap, view_origin_world, tile_px, ui_font)
 
 	# 5. Modern 60 FPS Free-Floating Damage Numbers (replaces frozen ASCII SCT!)
 	_draw_floating_damage_numbers(canvas, view_origin_world, tile_px, ui_font)
@@ -1551,6 +1555,124 @@ func _draw_creature_hp_bars(canvas: Control, snap: Dictionary, view_origin_world
 			canvas.draw_string(ui_font, Vector2(tx, ty), hp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz, Color(0.96, 0.96, 0.98, 0.96))
 
 
+func _draw_creature_tactical_hud(canvas: Control, snap: Dictionary, view_origin_world: Vector2,
+		tile_px: float, ui_font: Font) -> void:
+	var creatures: Array = snap.get("creatures", [])
+	if creatures.is_empty():
+		return
+	var placed_bubbles: Array[Rect2] = []
+	var fsz_badge := clampi(int(roundf(tile_px * 0.30)), 10, 14)
+	var fsz_bark := clampi(int(roundf(tile_px * 0.30)), 10, 13)
+
+	for c_var in creatures:
+		var cd: Dictionary = c_var
+		var cflags := int(cd.get("flags", 0))
+		if (cflags & CRITTER_PLAYER) != 0:
+			continue
+		var uid := int(cd.get("uid", 0))
+		var cx := int(cd.get("x", 0))
+		var cy := int(cd.get("y", 0))
+		var vpos := get_creature_visual(uid, Vector2(float(cx), float(cy)))
+		var sx := (vpos.x + 0.5 - view_origin_world.x) * tile_px
+		var top_y := (vpos.y - view_origin_world.y) * tile_px
+		if sx < -80.0 or top_y < -40.0 or sx > canvas.size.x + 80.0 or top_y > canvas.size.y + 40.0:
+			continue
+
+		# 1. Compact Status Micro-Pips (bleed / burning / downed / tainted / frenzied)
+		var sbits := int(cd.get("status_bits", 0))
+		if sbits != 0:
+			var pip_x := sx + tile_px * 0.34
+			var pip_y := top_y + tile_px * 0.14
+			var pip_r := clampf(tile_px * 0.085, 2.2, 3.8)
+			if (sbits & 1) != 0: # Bleeding
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r + 1.0, Color(0.05, 0.02, 0.02, 0.85))
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r, Color(0.95, 0.14, 0.16, 0.96))
+				pip_y += pip_r * 2.4
+			if (sbits & 2) != 0: # Burning
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r + 1.0, Color(0.08, 0.04, 0.0, 0.85))
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r, Color(1.0, 0.56, 0.12, 0.98))
+				pip_y += pip_r * 2.4
+			if (sbits & 4) != 0 or (sbits & 8) != 0: # Downed / Stunned
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r + 1.0, Color(0.04, 0.04, 0.06, 0.85))
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r, Color(0.74, 0.78, 0.86, 0.95))
+				pip_y += pip_r * 2.4
+			if (sbits & 16) != 0: # Crossed tainted blood
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r + 1.0, Color(0.08, 0.02, 0.08, 0.85))
+				canvas.draw_circle(Vector2(pip_x, pip_y), pip_r, Color(0.86, 0.24, 0.92, 0.96))
+
+		# 2. Compact AI Intent Badge (Alert ?, Combat !, Flank », Retreat ←, Heal +, Build ⚒, Frenzy ☠)
+		var intent := int(cd.get("ai_intent", 0))
+		if ui_font != null and intent >= 2:
+			var glyph := ""
+			var badge_col := Color(0.96, 0.82, 0.28, 0.96)
+			match intent:
+				2: # ALERT
+					glyph = "?"
+					badge_col = Color(1.0, 0.82, 0.24, 0.96)
+				3: # COMBAT (only draw for NPCs so zombies don't spam '!')
+					if (cflags & CRITTER_NPC) != 0:
+						glyph = "!"
+						badge_col = Color(1.0, 0.30, 0.24, 0.96)
+				4: # FLANK
+					glyph = "»"
+					badge_col = Color(1.0, 0.54, 0.20, 0.96)
+				5: # RETREAT
+					glyph = "«"
+					badge_col = Color(0.42, 0.80, 1.0, 0.94)
+				6: # HEAL_RELOAD
+					glyph = "+"
+					badge_col = Color(0.32, 0.94, 0.56, 0.96)
+				7: # BUILD
+					glyph = "⚒"
+					badge_col = Color(0.96, 0.78, 0.34, 0.96)
+				8: # FRENZY
+					glyph = "☠"
+					badge_col = Color(1.0, 0.24, 0.54, 0.98)
+			if not glyph.is_empty():
+				var bx := sx - tile_px * 0.36
+				var by := top_y + tile_px * 0.08
+				var br := clampf(tile_px * 0.22, 6.5, 9.5)
+				canvas.draw_circle(Vector2(bx, by), br, Color(0.05, 0.06, 0.08, 0.82))
+				canvas.draw_arc(Vector2(bx, by), br, 0.0, TAU, 16, Color(badge_col.r, badge_col.g, badge_col.b, 0.72), 1.2, true)
+				var gsz := ui_font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz_badge)
+				canvas.draw_string(ui_font, Vector2(bx - gsz.x * 0.5, by + float(fsz_badge) * 0.35), glyph,
+					HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz_badge, badge_col)
+
+		# 3. Battlefield Speech Bark Bubble (for shouting guards, commanders, engineers & frenzied Crossed)
+		var bark := str(cd.get("bark", "")).strip_edges()
+		if ui_font != null and not bark.is_empty():
+			if bark.length() > 18:
+				bark = bark.substr(0, 17) + "…"
+			var bsz := ui_font.get_string_size(bark, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz_bark)
+			var pad_x := 6.0
+			var pad_y := 3.0
+			var bw := bsz.x + pad_x * 2.0 + 3.0
+			var bh := float(fsz_bark) + pad_y * 2.0
+			var bx := clampf(sx - bw * 0.5, 6.0, maxf(6.0, canvas.size.x - bw - 6.0))
+			var by := top_y - bh - 6.0
+			# Anti-overlap vertical lift against already-placed bark bubbles
+			var rect := Rect2(bx, by, bw, bh)
+			for _iter in range(4):
+				var collided := false
+				for prev_r in placed_bubbles:
+					if rect.intersects(prev_r.grow(2.0)):
+						rect.position.y = prev_r.position.y - bh - 3.0
+						collided = true
+						break
+				if not collided:
+					break
+			placed_bubbles.append(rect)
+			var is_hostile := (cflags & CRITTER_HOSTILE) != 0
+			var is_friendly := (cflags & CRITTER_FRIENDLY) != 0
+			var accent := Color(0.95, 0.28, 0.24, 0.95) if is_hostile else (
+				Color(0.32, 0.88, 0.56, 0.95) if is_friendly else Color(0.96, 0.80, 0.28, 0.95))
+			canvas.draw_rect(rect, Color(0.05, 0.06, 0.09, 0.84), true)
+			canvas.draw_rect(Rect2(rect.position.x, rect.position.y, 2.5, rect.size.y), accent, true)
+			canvas.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.42), false, 1.0)
+			canvas.draw_string(ui_font, Vector2(rect.position.x + pad_x + 2.0, rect.position.y + bh - pad_y - 1.0),
+				bark, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz_bark, Color(0.96, 0.96, 0.98, 0.96))
+
+
 func _draw_floating_damage_numbers(canvas: Control, view_origin_world: Vector2,
 		tile_px: float, ui_font: Font) -> void:
 	if _float_nums.is_empty():
@@ -1597,7 +1719,7 @@ func _draw_floating_damage_numbers(canvas: Control, view_origin_world: Vector2,
 
 
 func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin_world: Vector2,
-		tile_px: float, pulse: float) -> void:
+		tile_px: float, pulse: float, ui_font: Font = null) -> void:
 	var first_kind := int((path_pts[0] as Dictionary).get("kind", PATH_PREVIEW))
 	var is_aim := (first_kind == PATH_AIM or first_kind == PATH_AIM_TARGET)
 	var is_active := (first_kind == PATH_AUTOMOVE)
@@ -1647,6 +1769,23 @@ func _draw_route(canvas: Control, snap: Dictionary, path_pts: Array, view_origin
 			canvas.draw_circle(center, maxf(2.0, tile_px * 0.07), inner_col)
 			var box_r := Rect2(center - Vector2(tile_px * 0.46, tile_px * 0.46), Vector2(tile_px * 0.92, tile_px * 0.92))
 			_draw_corner_reticle(canvas, box_r, lock_col, 1.8)
+			if ui_font != null:
+				var ammo_cur := int(snap.get("aim_ammo_cur", 0))
+				var ammo_max := int(snap.get("aim_ammo_max", 0))
+				var ppos_i: Vector2i = snap.get("player", Vector2i.ZERO)
+				var rng_tiles := maxi(1, int(roundf(Vector2(wx - float(ppos_i.x), wy - float(ppos_i.y)).length())))
+				var aim_lbl := ("弹药 %d/%d · %d格" % [ammo_cur, ammo_max, rng_tiles]) if ammo_max > 0 else ("距离 %d格" % rng_tiles)
+				var afsz := clampi(int(roundf(tile_px * 0.28)), 10, 13)
+				var asz := ui_font.get_string_size(aim_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1.0, afsz)
+				var pill := Rect2(center.x + tile_px * 0.52, center.y - float(afsz) * 0.7, asz.x + 10.0, float(afsz) + 6.0)
+				if pill.position.x + pill.size.x > canvas.size.x - 6.0:
+					pill.position.x = center.x - tile_px * 0.52 - pill.size.x
+				var ammo_low := ammo_max > 0 and ammo_cur <= maxi(1, int(ammo_max / 5))
+				var txt_col := Color(1.0, 0.36, 0.28, 0.98) if ammo_low else Color(1.0, 0.90, 0.62, 0.96)
+				canvas.draw_rect(pill, Color(0.05, 0.05, 0.07, 0.84), true)
+				canvas.draw_rect(pill, Color(lock_col.r, lock_col.g, lock_col.b, 0.55), false, 1.0)
+				canvas.draw_string(ui_font, Vector2(pill.position.x + 5.0, pill.position.y + pill.size.y - 4.0),
+					aim_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1.0, afsz, txt_col)
 		elif kind == PATH_DESTINATION or (not is_aim and i == path_pts.size() - 1):
 			var r := tile_px * (0.34 + 0.06 * pulse)
 			var dest_col := Color(1.0, 0.94, 0.42, 0.92) if is_active else Color(0.55, 0.92, 1.0, 0.90)

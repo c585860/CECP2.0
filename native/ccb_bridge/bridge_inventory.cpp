@@ -503,8 +503,22 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
     append_kv_i64(out_json, "temp_c", temp_c);
     append_kv_i64(out_json, "wind_speed", wman.windspeed);
     append_kv_str(out_json, "wind_dir", wman.windspeed <= 2 ? "无风" : wind_dir_zh(wman.winddirection));
+    append_kv_i64(out_json, "radiation", u.get_rad());
+    append_kv_i64(out_json, "pkill", u.get_painkiller());
+    append_kv_i64(out_json, "stim", u.get_stim());
+    append_kv_i64(out_json, "eyes_env", u.get_env_resist(body_part_eyes.id()));
+    append_kv_i64(out_json, "mouth_env", u.get_env_resist(body_part_mouth.id()));
+    append_kv_i64(out_json, "eyes_encumb", u.encumb(body_part_eyes.id()));
+    append_kv_i64(out_json, "mouth_encumb", u.encumb(body_part_mouth.id()));
+    append_kv_i64(out_json, "hands_encumb", u.encumb(body_part_hand_l.id()));
+    append_kv_i64(out_json, "feet_encumb", u.encumb(body_part_foot_l.id()));
 
-    // 6 core body parts HP
+    // 6 core body parts HP + per-limb medical status
+    static const efftype_id kEffBleed("bleed");
+    static const efftype_id kEffBite("bite");
+    static const efftype_id kEffInfected("infected");
+    static const efftype_id kEffBandaged("bandaged");
+    static const efftype_id kEffDisinfected("disinfected");
     struct PartSpec {
         const bodypart_str_id *bp;
         const char *id;
@@ -530,6 +544,12 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
         append_kv_i64(out_json, "encumb", u.encumb(bpid));
         append_kv_i64(out_json, "temp_c", static_cast<int64_t>(std::lround(units::to_celsius(u.get_part_temp_cur(bpid)))));
         append_kv_i64(out_json, "wet_pct", static_cast<int64_t>(std::lround(u.get_part_wetness_percentage(bpid) * 100.0f)));
+        append_kv_i64(out_json, "bleed", kEffBleed.is_valid() ? std::max(0, u.get_effect_int(kEffBleed, bpid)) : 0);
+        append_kv_i64(out_json, "bite", (kEffBite.is_valid() && u.has_effect(kEffBite, bpid)) ? 1 : 0);
+        append_kv_i64(out_json, "infected", (kEffInfected.is_valid() && u.has_effect(kEffInfected, bpid)) ? 1 : 0);
+        append_kv_i64(out_json, "bandaged", (kEffBandaged.is_valid() && u.has_effect(kEffBandaged, bpid)) ? 1 : 0);
+        append_kv_i64(out_json, "disinfected", (kEffDisinfected.is_valid() && u.has_effect(kEffDisinfected, bpid)) ? 1 : 0);
+        append_kv_i64(out_json, "broken", u.is_limb_broken(bpid) ? 1 : 0);
         out_json.push_back('}');
     }
     out_json.push_back(']');
@@ -649,14 +669,52 @@ bool capture_hud_inv_snapshot(std::string &out_json) {
     }
     out_json.push_back(']');
 
-    // Recent messages
+    // Recent messages (preserve semantic severity & category before stripping color tags)
     const auto recent = Messages::recent_messages(40);
+    auto classify_msg = [](const std::string &raw, const std::string &clean,
+                           const char *&out_sev, const char *&out_cat) {
+        if (raw.find("color_light_red") != std::string::npos ||
+            raw.find("color_red") != std::string::npos) {
+            out_sev = "bad";
+        } else if (raw.find("color_yellow") != std::string::npos ||
+                   raw.find("color_brown") != std::string::npos) {
+            out_sev = "warn";
+        } else if (raw.find("color_light_green") != std::string::npos ||
+                   raw.find("color_green") != std::string::npos) {
+            out_sev = "good";
+        } else {
+            out_sev = "info";
+        }
+
+        if (clean.find("「") != std::string::npos || clean.find("喊") != std::string::npos ||
+            clean.find("说") != std::string::npos || clean.find("广播") != std::string::npos ||
+            clean.find("下令") != std::string::npos || clean.find("怒吼") != std::string::npos) {
+            out_cat = "speech";
+        } else if (clean.find("命中") != std::string::npos || clean.find("伤害") != std::string::npos ||
+                   clean.find("击毙") != std::string::npos || clean.find("开火") != std::string::npos ||
+                   clean.find("流血") != std::string::npos || clean.find("暴击") != std::string::npos ||
+                   clean.find("斩首") != std::string::npos || std::strcmp(out_sev, "bad") == 0) {
+            out_cat = "combat";
+        } else if (clean.find("拾取") != std::string::npos || clean.find("获得") != std::string::npos ||
+                   clean.find("装备") != std::string::npos || clean.find("背包") != std::string::npos ||
+                   clean.find("建成") != std::string::npos || clean.find("制作") != std::string::npos) {
+            out_cat = "loot";
+        } else {
+            out_cat = "system";
+        }
+    };
     out_json.append(",\"messages\":[");
     for (size_t i = 0; i < recent.size(); ++i) {
         if (i > 0) out_json.push_back(',');
+        const std::string clean_txt = remove_color_tags(recent[i].second);
+        const char *sev = "info";
+        const char *cat = "system";
+        classify_msg(recent[i].second, clean_txt, sev, cat);
         out_json.push_back('{');
         append_kv_str(out_json, "ts", remove_color_tags(recent[i].first), false);
-        append_kv_str(out_json, "text", remove_color_tags(recent[i].second));
+        append_kv_str(out_json, "text", clean_txt);
+        append_kv_str(out_json, "sev", sev);
+        append_kv_str(out_json, "cat", cat);
         out_json.push_back('}');
     }
     out_json.push_back(']');

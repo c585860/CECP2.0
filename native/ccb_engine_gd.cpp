@@ -694,11 +694,19 @@ godot::Dictionary CcbEngine::poll_world_snapshot() {
         cd["hp_pct"] = static_cast<int>(c.hp_pct);
         cd["hp_cur"] = static_cast<int>(c.hp_cur);
         cd["hp_max"] = static_cast<int>(c.hp_max);
+        cd["ai_intent"] = static_cast<int>(c.ai_intent);
+        cd["status_bits"] = static_cast<int>(c.status_bits);
+        if (c.name_str > 0 && c.name_str < strings.size()) {
+            cd["name"] = strings[c.name_str];
+        }
+        if (c.bark_str > 0 && c.bark_str < strings.size()) {
+            cd["bark"] = strings[c.bark_str];
+        }
         if (c.wield_str > 0 && c.wield_str < strings.size()) {
             cd["wielded"] = strings[c.wield_str];
         }
         godot::PackedStringArray cworn;
-        for (int w = 0; w < 4; ++w) {
+        for (int w = 0; w < 8; ++w) {
             if (c.worn_str[w] > 0 && c.worn_str[w] < strings.size()) {
                 cworn.push_back(strings[c.worn_str[w]]);
             }
@@ -770,6 +778,15 @@ godot::Dictionary CcbEngine::poll_world_snapshot() {
     res["tree_density"] = static_cast<float>(hdr.tree_density_u8) / 255.0f;
     res["weather"] = godot::String::utf8(hdr.weather_id);
     res["wielded"] = godot::String::utf8(hdr.wielded_id);
+    res["nv_active"] = hdr.nv_active != 0;
+    res["nv_floor"] = hdr.nv_floor;
+    res["nv_overexpose"] = hdr.nv_overexpose;
+    res["aim_active"] = hdr.aim_active != 0;
+    res["aim_ammo_cur"] = static_cast<int>(hdr.aim_ammo_cur);
+    res["aim_ammo_max"] = static_cast<int>(hdr.aim_ammo_max);
+    res["player_bleed_ratio"] = hdr.player_bleed_ratio;
+    res["player_pain_ratio"] = hdr.player_pain_ratio;
+    res["player_cold_ratio"] = hdr.player_cold_ratio;
     res["worn"] = worn_ids;
     res["strings"] = strings;
     res["tiles"] = tiles_bytes;

@@ -334,11 +334,17 @@
     "rating": "mixed",
     "show_in_info": false,
     "base_mods": {
-      "speed_mod": [
-        15
-      ],
       "dodge_mod": [
+        -4
+      ],
+      "dex_mod": [
         -2
+      ],
+      "per_mod": [
+        -3
+      ],
+      "hit_mod": [
+        -3
       ]
     }
   },

@@ -360,6 +360,15 @@ typedef struct CcbWorldTile {
     uint8_t  trap_sub_rot;    // low 4 bits = rot, high 4 bits = subtile + 1 (0 = none)
 } CcbWorldTile;
 
+enum CcbCreatureStatusBits : uint8_t {
+    CCB_CSTAT_BLEEDING = 1u << 0,
+    CCB_CSTAT_BURNING  = 1u << 1,
+    CCB_CSTAT_DOWNED   = 1u << 2,
+    CCB_CSTAT_STUNNED  = 1u << 3,
+    CCB_CSTAT_TAINTED  = 1u << 4,
+    CCB_CSTAT_FRENZIED = 1u << 5
+};
+
 typedef struct CcbWorldCreature {
     int32_t  x;
     int32_t  y;
@@ -370,7 +379,11 @@ typedef struct CcbWorldCreature {
     int32_t  hp_cur;
     int32_t  hp_max;
     uint16_t wield_str;
-    uint16_t worn_str[4];
+    uint16_t name_str;
+    uint16_t bark_str;
+    uint8_t  ai_intent;       // tactical_ai::AiIntent (0..8)
+    uint8_t  status_bits;     // CcbCreatureStatusBits bitmask
+    uint16_t worn_str[8];
 } CcbWorldCreature;
 
 typedef struct CcbWorldLight {
@@ -440,6 +453,16 @@ typedef struct CcbWorldHeader {
     char     weather_id[48];
     char     wielded_id[64];
     uint32_t minimap_seq;     // Incremented only when minimap pixels actually change
+    uint8_t  nv_active;       // 1 when night-vision green phosphor mode is active
+    uint8_t  aim_active;      // 1 when active ranged aim trajectory is present
+    uint16_t aim_ammo_cur;    // Wielded gun remaining rounds
+    uint16_t aim_ammo_max;    // Wielded gun total magazine/chamber capacity
+    uint16_t pad_hdr;
+    float    nv_floor;
+    float    nv_overexpose;
+    float    player_bleed_ratio; // 0..1 active bleed severity
+    float    player_pain_ratio;  // 0..1 normalized pain level
+    float    player_cold_ratio;  // 0..1 hypothermia frost rim intensity
 } CcbWorldHeader;
 
 typedef struct CcbScene3DItem {
