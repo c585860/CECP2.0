@@ -585,6 +585,12 @@ func update_from_snapshot(snap: Dictionary, view_world_min: Vector2, view_span_t
 	_comp_mat.set_shader_parameter("is_underground", is_under)
 	_comp_mat.set_shader_parameter("wetness", _weather.wetness)
 	_comp_mat.set_shader_parameter("snow_cover", _weather.snow_cover)
+	_comp_mat.set_shader_parameter("u_nv_active", 1.0 if bool(snap.get("nv_active", false)) else 0.0)
+	_comp_mat.set_shader_parameter("u_nv_floor", float(snap.get("nv_floor", 0.14)))
+	_comp_mat.set_shader_parameter("u_nv_overexpose", float(snap.get("nv_overexpose", 0.85)))
+	_comp_mat.set_shader_parameter("u_bleed_ratio", float(snap.get("player_bleed_ratio", 0.0)))
+	_comp_mat.set_shader_parameter("u_pain_ratio", float(snap.get("player_pain_ratio", 0.0)))
+	_comp_mat.set_shader_parameter("u_cold_ratio", float(snap.get("player_cold_ratio", 0.0)))
 
 	# Snap astronomical state on first frame or Z-level change; glide smoothly during Wait/walk!
 	var first_or_z := (not _smooth_init) or (z != _last_z)

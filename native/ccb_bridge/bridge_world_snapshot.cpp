@@ -9,6 +9,7 @@
 #include "coordinates.h"
 #include "creature.h"
 #include "creature_tracker.h"
+#include "effect.h"
 #include "field.h"
 #include "game.h"
 #include "item.h"
@@ -20,8 +21,11 @@
 #include "monster.h"
 #include "mtype.h"
 #include "npc.h"
+#include "options.h"
 #include "output.h"
+#include "smooth_lighting.h"
 #include "sounds.h"
+#include "tactical_ai_core.hpp"
 #include "trap.h"
 #include "veh_type.h"
 #include "vehicle.h"
@@ -1178,6 +1182,37 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         }
     }
 
+    // 2D Night-Vision / Survival Post-Processing & Wielded Gun Ammo Telemetry
+    {
+        static const efftype_id kEffBleed("bleed");
+        const bool nv_tint = u.get_vision_modes()[NV_GOGGLES] && get_option<bool>("NV_GREEN_TOGGLE");
+        out.header.nv_active = nv_tint ? 1u : 0u;
+        out.header.nv_floor = smooth_lighting::night_floor;
+        out.header.nv_overexpose = smooth_lighting::overexpose_start;
+        out.header.aim_active = 0u;
+        out.header.aim_ammo_cur = 0u;
+        out.header.aim_ammo_max = 0u;
+        if (const item_location gw = u.get_wielded_item()) {
+            if (gw->is_gun()) {
+                const int cur_a = std::max(0, gw->ammo_remaining(&u));
+                const int max_a = std::max(cur_a, cur_a + std::max(0, gw->remaining_ammo_capacity()));
+                out.header.aim_ammo_cur = static_cast<uint16_t>(std::min(cur_a, 65535));
+                out.header.aim_ammo_max = static_cast<uint16_t>(std::min(max_a, 65535));
+            }
+        }
+        int total_bleed = 0;
+        float min_temp_c = 37.0f;
+        for (const bodypart_id &bp : u.get_all_body_parts(get_body_part_flags::only_main)) {
+            if (kEffBleed.is_valid()) {
+                total_bleed += std::max(0, u.get_effect_int(kEffBleed, bp));
+            }
+            min_temp_c = std::min(min_temp_c, static_cast<float>(units::to_celsius(u.get_part_temp_cur(bp))));
+        }
+        out.header.player_bleed_ratio = std::clamp(static_cast<float>(total_bleed) / 28.0f, 0.0f, 1.0f);
+        out.header.player_pain_ratio = std::clamp(static_cast<float>(u.get_pain()) / 95.0f, 0.0f, 1.0f);
+        out.header.player_cold_ratio = std::clamp((28.0f - min_temp_c) / 14.0f, 0.0f, 1.0f);
+    }
+
     // Active vehicle headlights / aisle / dome lights (world-space, with true directional spotlight cones!)
     for (wrapped_vehicle &vv : here.get_vehicles()) {
         vehicle *v = vv.v;
@@ -1221,6 +1256,26 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
     // Creatures (Player + Visible Monsters + Visible NPCs) — reuses single-pass cached_critters
     out.creatures.clear();
     static std::vector<const item *> npc_worn_buf;
+    static const efftype_id kEffBleed("bleed");
+    static const efftype_id kEffOnfire("onfire");
+    static const efftype_id kEffDowned("downed");
+    static const efftype_id kEffStunned("stunned");
+    static const efftype_id kEffTainted1("eff_crossed_s1_surface");
+    static const efftype_id kEffTainted4("eff_crossed_s4_rash");
+    static const efftype_id kEffFrenzy("eff_crossed_frenzy");
+    auto compute_status_bits = [&](const Creature &cr) -> uint8_t {
+        uint8_t bits = 0u;
+        if (kEffBleed.is_valid() && cr.has_effect(kEffBleed)) bits |= CCB_CSTAT_BLEEDING;
+        if (kEffOnfire.is_valid() && cr.has_effect(kEffOnfire)) bits |= CCB_CSTAT_BURNING;
+        if (kEffDowned.is_valid() && cr.has_effect(kEffDowned)) bits |= CCB_CSTAT_DOWNED;
+        if (kEffStunned.is_valid() && cr.has_effect(kEffStunned)) bits |= CCB_CSTAT_STUNNED;
+        if ((kEffTainted1.is_valid() && cr.has_effect(kEffTainted1)) ||
+            (kEffTainted4.is_valid() && cr.has_effect(kEffTainted4))) {
+            bits |= CCB_CSTAT_TAINTED;
+        }
+        if (kEffFrenzy.is_valid() && cr.has_effect(kEffFrenzy)) bits |= CCB_CSTAT_FRENZIED;
+        return bits;
+    };
     for (const CachedCritter &cc : cached_critters) {
         if (!cc.in_viewport) continue;
         const Creature &critter = *cc.ptr;
@@ -1230,10 +1285,19 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
         wc.x = cp.x();
         wc.y = cp.y();
         wc.uid = creature_render_uid(critter, is_player);
+        wc.status_bits = compute_status_bits(critter);
+        if (!is_player) {
+            wc.ai_intent = tactical_ai::get_creature_ai_intent(critter);
+            const std::string bark = tactical_ai::get_creature_bark(critter);
+            if (!bark.empty()) {
+                wc.bark_str = intern.intern(bark);
+            }
+        }
         if (is_player) {
             const bool is_m = u.get_gender();
             wc.flags = CCB_CRITTER_PLAYER | (is_m ? CCB_CRITTER_MALE : 0u);
             wc.sprite_str = intern.intern(is_m ? "player_male" : "player_female");
+            wc.name_str = intern.intern(remove_color_tags(u.get_name()));
             int hp_cur = 0, hp_max = 0;
             for (const bodypart_id &bp : u.get_all_body_parts(get_body_part_flags::only_main)) {
                 hp_cur += std::max(0, u.get_hp(bp));
@@ -1251,6 +1315,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                 wc.flags |= CCB_CRITTER_FRIENDLY;
             }
             wc.sprite_str = intern.intern(mon->type->id.str());
+            wc.name_str = intern.intern(remove_color_tags(mon->disp_name()));
             const int hp_cur = std::max(0, mon->get_hp());
             const int hp_max = std::max(1, mon->get_hp_max());
             wc.hp_cur = hp_cur;
@@ -1262,6 +1327,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             if (guy->is_enemy()) wc.flags |= CCB_CRITTER_HOSTILE;
             else if (guy->is_ally(u)) wc.flags |= CCB_CRITTER_FRIENDLY;
             wc.sprite_str = intern.intern(is_m ? "npc_male" : "npc_female");
+            wc.name_str = intern.intern(remove_color_tags(guy->disp_name()));
             int hp_cur = 0, hp_max = 0;
             for (const bodypart_id &bp : guy->get_all_body_parts(get_body_part_flags::only_main)) {
                 hp_cur += std::max(0, guy->get_hp(bp));
@@ -1278,7 +1344,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
             npc_worn_buf.clear();
             guy->worn.inv_dump(npc_worn_buf);
             for (const item *wit : npc_worn_buf) {
-                if (!wit || w_slot >= 4) break;
+                if (!wit || w_slot >= 8) break;
                 wc.worn_str[w_slot++] = intern.intern(wit->typeId().str());
             }
         }
@@ -1453,6 +1519,7 @@ void capture_world_snapshot(WorldSnapshot &out, uint64_t gen, bool has_terrain) 
                 const bool is_aim_line = (hl_matches > 0) ||
                     (intermediate_count == 0 && (dest_has_critter || dest_p != center));
                 if (is_aim_line) {
+                    out.header.aim_active = 1u;
                     for (size_t i = 0; i < aim_line.size() && out.path_points.size() < 256; ++i) {
                         const tripoint_bub_ms &lp = aim_line[i];
                         if (lp == player_pos) continue;

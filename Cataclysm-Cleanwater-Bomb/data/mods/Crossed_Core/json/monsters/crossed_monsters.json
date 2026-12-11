@@ -865,11 +865,6 @@
       "corpse_type": "NO_CORPSE",
       "eoc": "EOC_CROSSED_CIVILIAN_TURN"
     },
-    "upgrades": {
-      "half_life": 3,
-      "age_grow": 1,
-      "into": "mon_crossed_frantic"
-    },
     "fear_triggers": [
       "HURT",
       "FRIEND_DIED",
@@ -902,11 +897,6 @@
     "death_function": {
       "corpse_type": "NO_CORPSE",
       "eoc": "EOC_CROSSED_RUNNER_TURN"
-    },
-    "upgrades": {
-      "half_life": 3,
-      "age_grow": 1,
-      "into": "mon_crossed_runner"
     }
   },
   {
@@ -925,11 +915,6 @@
     "death_function": {
       "corpse_type": "NO_CORPSE",
       "eoc": "EOC_CROSSED_CIVILIAN_TURN"
-    },
-    "upgrades": {
-      "half_life": 3,
-      "age_grow": 1,
-      "into": "mon_crossed_blade"
     }
   },
   {

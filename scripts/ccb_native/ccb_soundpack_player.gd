@@ -54,6 +54,7 @@ var _ambient_players: Dictionary = {} # channel:int -> AudioStreamPlayer
 var _music_player: AudioStreamPlayer
 var _music_queue: Array = []
 var _music_idx := -1
+var _music_tween: Tween
 
 # Telemetry
 var total_sfx_played := 0
@@ -99,7 +100,37 @@ func _ensure_buses() -> void:
 				lim.ceiling_db = -1.0
 				lim.threshold_db = -3.0
 				AudioServer.add_bus_effect(idx, lim)
+	# 5-zone stereo spatial pan sub-buses routed into CcbSpSfx
+	var pan_vals := [-0.85, -0.45, 0.0, 0.45, 0.85]
+	for pi in range(pan_vals.size()):
+		var pname := StringName("CcbSpSfx_P%d" % pi)
+		var pidx := AudioServer.get_bus_index(pname)
+		if pidx < 0:
+			pidx = AudioServer.bus_count
+			AudioServer.add_bus(pidx)
+			AudioServer.set_bus_name(pidx, pname)
+			AudioServer.set_bus_send(pidx, BUS_SFX)
+			var panner := AudioEffectPanner.new()
+			panner.pan = float(pan_vals[pi])
+			AudioServer.add_bus_effect(pidx, panner)
 	_apply_bus_volumes()
+
+
+func _sfx_bus_for_angle(angle_deg: int) -> StringName:
+	if _headless or angle_deg < 0:
+		return BUS_SFX
+	# CDDA sound angle: 0=North, 90=East (+R), 180=South, 270=West (-L)
+	var pan := sin(deg_to_rad(float(angle_deg)))
+	var pi := 2
+	if pan <= -0.62:
+		pi = 0
+	elif pan <= -0.18:
+		pi = 1
+	elif pan >= 0.62:
+		pi = 4
+	elif pan >= 0.18:
+		pi = 3
+	return StringName("CcbSpSfx_P%d" % pi)
 
 
 func _vol_to_db(v_128: int) -> float:
@@ -422,7 +453,9 @@ func _poll_events() -> void:
 		var sid := str(ev.get("id", ""))
 		var variant := str(ev.get("variant", "default"))
 		var vol := int(ev.get("vol", 100))
+		var ang := int(ev.get("ang", -1))
 		var ch := int(ev.get("ch", -1))
+		var fade_ms := int(ev.get("fade", 0))
 		var loops := int(ev.get("loops", 0))
 		var pmin := float(ev.get("pmin", 1.0))
 		var pmax := float(ev.get("pmax", 1.0))
@@ -432,20 +465,20 @@ func _poll_events() -> void:
 
 		match kind:
 			0:
-				_play_oneshot(sid, variant, vol, pmin, pmax, sea, ind, ngt)
+				_play_oneshot(sid, variant, vol, pmin, pmax, sea, ind, ngt, ang)
 			1:
 				_play_ambient(ch, sid, variant, vol, loops != 0, pmin, sea, ind, ngt)
 			2, 4:
-				_stop_ambient_channel(ch)
+				_stop_ambient_channel(ch, fade_ms)
 			3:
 				_play_ambient(ch, sid, variant, vol, true, pmin, sea, ind, ngt)
 			5:
 				for k in _ambient_players:
-					(_ambient_players[k] as AudioStreamPlayer).stop()
+					_stop_ambient_channel(int(k), fade_ms)
 
 
 func _play_oneshot(sid: String, variant: String, vol: int, pmin: float, pmax: float,
-		season: String, ind: int, ngt: int) -> void:
+		season: String, ind: int, ngt: int, angle_deg: int = -1) -> void:
 	if sfx_vol <= 0 or sid.is_empty():
 		return
 	var entry := _pick_sfx_entry(sid, variant, season, ind, ngt)
@@ -477,6 +510,7 @@ func _play_oneshot(sid: String, variant: String, vol: int, pmin: float, pmax: fl
 		idx = oldest_idx
 
 	var p := _sfx_players[idx]
+	p.bus = _sfx_bus_for_angle(angle_deg)
 	p.stream = stream
 	var comb := clampf((float(vol) / 100.0) * (float(int(entry["vol"])) / 100.0), 0.02, 1.25)
 	p.volume_db = clampf(linear_to_db(comb), -36.0, 2.0)
@@ -514,16 +548,23 @@ func _play_ambient(ch: int, sid: String, variant: String, vol: int, loop: bool, 
 	p.play()
 
 
-func _stop_ambient_channel(ch: int) -> void:
+func _stop_ambient_channel(ch: int, fade_ms: int = 0) -> void:
 	var p: AudioStreamPlayer = _ambient_players.get(ch)
-	if p != null:
+	if p == null or not p.playing:
+		return
+	if fade_ms >= 80 and not _headless:
+		var tw := create_tween()
+		tw.tween_property(p, "volume_db", -50.0, clampf(float(fade_ms) * 0.001, 0.08, 3.0))
+		tw.tween_callback(p.stop)
+	else:
 		p.stop()
 
 
 func _start_playlist(pl_id: String) -> void:
 	if _headless or _music_player == null:
 		return
-	_music_player.stop()
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
 	_music_queue.clear()
 	_music_idx = -1
 	var pl_key := pl_id
@@ -533,13 +574,19 @@ func _start_playlist(pl_id: String) -> void:
 		elif not _playlists.is_empty():
 			pl_key = str(_playlists.keys()[0])
 		else:
+			_music_player.stop()
 			return
 	var pl: Dictionary = _playlists[pl_key]
 	var entries: Array = (pl["entries"] as Array).duplicate()
 	if bool(pl.get("shuffle", false)):
 		entries.shuffle()
 	_music_queue = entries
-	_play_next_music()
+	if _music_player.playing:
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", -42.0, 0.55)
+		_music_tween.tween_callback(_play_next_music)
+	else:
+		_play_next_music()
 
 
 func _play_next_music() -> void:
@@ -552,8 +599,13 @@ func _play_next_music() -> void:
 		return
 	_music_player.stream = stream
 	var v := clampf(float(int(item.get("vol", 100))) / 100.0, 0.05, 1.2)
-	_music_player.volume_db = clampf(linear_to_db(v), -30.0, 2.0)
+	var target_db := clampf(linear_to_db(v), -30.0, 2.0)
+	_music_player.volume_db = -38.0
 	_music_player.play()
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music_player, "volume_db", target_db, 0.75)
 
 
 func _on_music_finished() -> void:
